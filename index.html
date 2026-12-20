@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Asistent AI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* ── Design tokens ──────────────────────────────────── */
+:root {
+  --bg:         #0f1117;
+  --bg-2:       #171923;
+  --bg-3:       #1e2333;
+  --border:     #2a3048;
+  --fg:         #e2e8f0;
+  --fg-2:       #8896b3;
+  --fg-3:       #4a5568;
+  --accent:     #6c8eff;
+  --accent-dim: #2d3f80;
+  --user-bg:    #1e2c52;
+  --ai-bg:      #171923;
+  --success:    #48bb78;
+  --warning:    #ed8936;
+  --radius:     10px;
+  --font-ui:    'Inter', system-ui, sans-serif;
+  --font-mono:  'JetBrains Mono', 'Courier New', monospace;
+  --sidebar-w:  240px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg:         #f5f7ff;
+    --bg-2:       #ffffff;
+    --bg-3:       #eef1fb;
+    --border:     #d1d9f0;
+    --fg:         #1a2040;
+    --fg-2:       #5060a0;
+    --fg-3:       #a0aac8;
+    --accent:     #3d5aff;
+    --accent-dim: #d4dcff;
+    --user-bg:    #dde4ff;
+    --ai-bg:      #ffffff;
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg:         #f5f7ff;
+  --bg-2:       #ffffff;
+  --bg-3:       #eef1fb;
+  --border:     #d1d9f0;
+  --fg:         #1a2040;
+  --fg-2:       #5060a0;
+  --fg-3:       #a0aac8;
+  --accent:     #3d5aff;
+  --accent-dim: #d4dcff;
+  --user-bg:    #dde4ff;
+  --ai-bg:      #ffffff;
+  color-scheme: light;
+}
+
+/* ── Reset & base ───────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); color: var(--fg); font-size: 14px; line-height: 1.6; }
+
+/* ── Layout shell ───────────────────────────────────── */
+#app {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* ── Sidebar ────────────────────────────────────────── */
+#sidebar {
+  width: var(--sidebar-w);
+  min-width: var(--sidebar-w);
+  background: var(--bg-2);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: width .25s ease, min-width .25s ease, transform .25s ease;
+  flex-shrink: 0;
+  z-index: 100;
+}
+#sidebar.collapsed { width: 0; min-width: 0; }
+
+.sidebar-header {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--fg);
+  letter-spacing: -.3px;
+}
+.logo svg { color: var(--accent); }
+
+.model-select-wrap label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--fg-2);
+  margin-bottom: 4px;
+  font-weight: 500;
+}
+#model-select {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+#model-select:focus { border-color: var(--accent); }
+
+#new-chat-btn {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 9px 12px;
+  background: var(--accent);
+  color: #fff;
+  border: none; border-radius: 7px;
+  font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: opacity .15s;
+}
+#new-chat-btn:hover { opacity: .88; }
+
+/* History */
+.sidebar-section-title {
+  padding: 12px 16px 4px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--fg-3);
+  font-weight: 500;
+}
+#history-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 8px;
+}
+#history-list::-webkit-scrollbar { width: 4px; }
+#history-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.history-item {
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--fg-2);
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background .12s;
+  display: flex; align-items: center; gap: 6px;
+}
+.history-item:hover, .history-item.active { background: var(--bg-3); color: var(--fg); }
+.history-item svg { flex-shrink: 0; }
+.history-item .hi-title { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.history-item .hi-del {
+  display: none; background: none; border: none;
+  color: var(--fg-3); cursor: pointer; padding: 2px 4px; border-radius: 4px;
+  font-size: 11px; line-height: 1;
+}
+.history-item:hover .hi-del { display: block; }
+.history-item .hi-del:hover { color: #fc8181; }
+
+/* Sidebar footer */
+.sidebar-footer {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 8px;
+}
+#status-dot {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; color: var(--fg-2);
+}
+#status-dot .dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--fg-3); flex-shrink: 0;
+}
+#status-dot.ok .dot { background: var(--success); }
+#status-dot.err .dot { background: #fc8181; }
+
+.theme-toggle {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--fg-2); cursor: pointer;
+  background: none; border: none; padding: 4px 0; font-family: var(--font-ui);
+}
+.theme-toggle:hover { color: var(--fg); }
+
+/* System prompt */
+#sys-toggle {
+  width: 100%; padding: 7px 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--fg-2);
+  font-family: var(--font-ui); font-size: 12px;
+  cursor: pointer; text-align: left;
+  transition: border-color .15s;
+}
+#sys-toggle:hover { border-color: var(--accent); color: var(--fg); }
+
+/* ── Main chat area ─────────────────────────────────── */
+#main {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+/* Topbar */
+#topbar {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg-2);
+  flex-shrink: 0;
+}
+#sidebar-toggle {
+  background: none; border: none; cursor: pointer;
+  color: var(--fg-2); padding: 6px; border-radius: 5px;
+  transition: color .15s;
+  display: flex; align-items: center;
+  flex-shrink: 0;
+  /* Bigger touch target on mobile */
+  min-width: 36px; min-height: 36px; justify-content: center;
+}
+#sidebar-toggle:hover { color: var(--fg); }
+#chat-title {
+  flex: 1; font-size: 14px; font-weight: 500; color: var(--fg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0;
+}
+#token-count {
+  font-size: 12px; color: var(--fg-3);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Messages */
+#messages-wrap {
+  flex: 1; min-height: 0;
+  position: relative;
+  display: flex; flex-direction: column;
+}
+#scroll-down-btn {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--bg-3); color: var(--fg); border: 1px solid var(--border);
+  font-size: 18px; line-height: 1; cursor: pointer; z-index: 5;
+  box-shadow: 0 2px 10px rgba(0,0,0,.35);
+}
+#scroll-down-btn:hover { border-color: var(--accent); color: var(--accent); }
+#scroll-down-btn[hidden] { display: none; }
+#messages {
+  flex: 1; min-height: 0;
+  overflow-y: auto;
+  padding: 16px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 16px;
+}
+#messages::-webkit-scrollbar { width: 5px; }
+#messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.msg-wrap {
+  display: flex; gap: 10px;
+  max-width: 820px; width: 100%;
+  margin: 0 auto;
+  animation: fadeIn .2s ease;
+}
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+.msg-avatar {
+  width: 28px; height: 28px; border-radius: 8px;
+  flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 600; margin-top: 2px;
+}
+.msg-wrap.user .msg-avatar { background: var(--accent); color: #fff; }
+.msg-wrap.ai   .msg-avatar { background: var(--bg-3); color: var(--accent); }
+
+.msg-body { flex: 1; min-width: 0; }
+.msg-role {
+  font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .07em; color: var(--fg-3); margin-bottom: 5px;
+}
+.msg-wrap.user .msg-role { color: var(--accent); }
+
+.msg-content {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  color: var(--fg);
+  line-height: 1.7;
+  font-size: 14px;
+  word-break: break-word;
+}
+.msg-wrap.user .msg-content {
+  background: var(--user-bg);
+  border: 1px solid var(--accent-dim);
+}
+.msg-wrap.ai .msg-content {
+  background: var(--ai-bg);
+  border: 1px solid var(--border);
+}
+
+/* Markdown inside AI msg */
+.msg-content p { margin-bottom: .75em; }
+.msg-content p:last-child { margin-bottom: 0; }
+.msg-content pre {
+  background: var(--bg-3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 10px 12px;
+  overflow-x: auto; font-family: var(--font-mono); font-size: 12.5px;
+  margin: .5em 0;
+}
+.msg-content code:not(pre code) {
+  background: var(--bg-3); border: 1px solid var(--border);
+  padding: 1px 5px; border-radius: 4px;
+  font-family: var(--font-mono); font-size: 12px;
+}
+.msg-content h1, .msg-content h2, .msg-content h3 {
+  margin: .8em 0 .4em; font-weight: 600; line-height: 1.3;
+}
+.msg-content h1 { font-size: 1.2em; }
+.msg-content h2 { font-size: 1.1em; }
+.msg-content h3 { font-size: 1em; }
+.msg-content ul, .msg-content ol { padding-left: 1.4em; margin: .4em 0; }
+.msg-content li { margin-bottom: .2em; }
+.msg-content blockquote {
+  border-left: 3px solid var(--accent); padding-left: 12px;
+  color: var(--fg-2); margin: .5em 0;
+}
+.msg-content a { color: var(--accent); }
+.msg-content strong { font-weight: 600; }
+.msg-content em { font-style: italic; }
+.msg-content table { border-collapse: collapse; width: 100%; margin: .5em 0; font-size: 13px; }
+.msg-content th, .msg-content td { border: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+.msg-content th { background: var(--bg-3); font-weight: 600; }
+
+/* Citation links */
+.msg-sources {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.msg-sources a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--accent);
+  font-size: 11px;
+  text-decoration: none;
+  transition: all .15s;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-sources a:hover {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.msg-sources a .src-num {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+/* Inline citation badges (domain chips next to text) */
+.cite-badge {
+  display: inline-block;
+  padding: 1px 8px;
+  margin: 0 2px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--fg-2);
+  font-size: 11px;
+  text-decoration: none;
+  vertical-align: middle;
+  line-height: 1.6;
+  transition: all .15s;
+}
+.cite-badge:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+/* Search sources count input */
+#search-n {
+  width: 42px;
+  padding: 3px 4px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--fg);
+  font-family: var(--font-ui);
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+  -moz-appearance: textfield;
+}
+#search-n::-webkit-outer-spin-button,
+#search-n::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+#search-n:focus { border-color: var(--accent); }
+
+/* Cursor blink when streaming */
+.cursor::after {
+  content: '▋';
+  animation: blink .7s step-end infinite;
+  color: var(--accent);
+}
+@keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+
+/* Msg actions */
+.msg-actions {
+  display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap;
+}
+.msg-action-btn {
+  background: none; border: 1px solid var(--border);
+  color: var(--fg-3); font-size: 11px; padding: 4px 10px;
+  border-radius: 5px; cursor: pointer; font-family: var(--font-ui);
+  transition: all .12s;
+}
+.msg-action-btn:hover { border-color: var(--accent); color: var(--accent); }
+.msg-action-btn.active { border-color: var(--accent); color: var(--accent); }
+
+/* Edit msg inline */
+.msg-edit-wrap {
+  display: flex; flex-direction: column; gap: 6px; margin-top: 4px;
+}
+.msg-edit-textarea {
+  width: 100%; padding: 10px 12px;
+  background: var(--bg-3); border: 1px solid var(--accent);
+  border-radius: 8px; color: var(--fg);
+  font-family: var(--font-ui); font-size: 14px;
+  line-height: 1.5; resize: vertical; outline: none;
+  min-height: 60px;
+}
+.msg-edit-actions { display: flex; gap: 6px; }
+.msg-edit-save {
+  background: var(--accent); color: #fff;
+  border: none; border-radius: 5px;
+  font-size: 12px; padding: 4px 12px; cursor: pointer;
+  font-family: var(--font-ui); font-weight: 500;
+}
+.msg-edit-cancel {
+  background: none; border: 1px solid var(--border);
+  color: var(--fg-3); border-radius: 5px;
+  font-size: 12px; padding: 4px 10px; cursor: pointer;
+  font-family: var(--font-ui);
+}
+.msg-edit-cancel:hover { border-color: var(--fg-2); color: var(--fg); }
+
+/* System prompt panel */
+#sys-panel {
+  background: var(--bg-2); border-top: 1px solid var(--border);
+  padding: 12px 16px; flex-shrink: 0;
+}
+#sys-panel textarea {
+  width: 100%; height: 72px; resize: vertical;
+  background: var(--bg-3); border: 1px solid var(--border);
+  border-radius: 6px; padding: 9px 12px;
+  color: var(--fg); font-family: var(--font-mono); font-size: 12px;
+  line-height: 1.5; outline: none;
+}
+#sys-panel textarea:focus { border-color: var(--accent); }
+#sys-panel textarea::placeholder { color: var(--fg-3); }
+.sys-panel-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; font-size: 12px; font-weight: 500; color: var(--fg-2);
+}
+.sys-close-btn {
+  background: none; border: none; color: var(--fg-3);
+  cursor: pointer; font-size: 16px; padding: 0 2px;
+  line-height: 1;
+}
+.sys-close-btn:hover { color: var(--fg); }
+
+/* ── Input area ─────────────────────────────────────── */
+#input-area {
+  padding: 12px max(12px, env(safe-area-inset-left, 0px));
+  padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg-2);
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+#input-wrap {
+  max-width: 820px; margin: 0 auto;
+  display: flex; gap: 8px; align-items: flex-end;
+}
+#user-input {
+  flex: 1; min-width: 0;
+  padding: 10px 12px;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--fg); font-family: var(--font-ui); font-size: 15px;
+  line-height: 1.5; resize: none; outline: none;
+  min-height: 44px; max-height: 140px; overflow-y: auto;
+  transition: border-color .15s;
+  /* Prevent iOS zoom on focus */
+  -webkit-text-size-adjust: 100%;
+}
+#user-input:focus { border-color: var(--accent); }
+#user-input::placeholder { color: var(--fg-3); }
+
+#send-btn {
+  width: 44px; height: 44px; flex-shrink: 0;
+  border-radius: 10px; border: none;
+  background: var(--accent); color: #fff;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+  transition: opacity .15s, background .15s;
+}
+#send-btn:hover { opacity: .88; }
+#send-btn:disabled { background: var(--fg-3); cursor: not-allowed; opacity: 1; }
+#send-btn.stop { background: #fc8181; }
+
+/* ── Params bar ─────────────────────────────────────── */
+#params-bar {
+  display: flex; gap: 8px; align-items: center;
+  padding: 8px 0 0;
+  max-width: 820px; margin: 0 auto;
+  font-size: 12px; color: var(--fg-3); flex-wrap: wrap;
+}
+.param-item { display: flex; align-items: center; gap: 4px; }
+.param-item label { white-space: nowrap; font-size: 11px; }
+.param-item input[type=range] { width: 60px; accent-color: var(--accent); }
+.param-val { min-width: 28px; font-variant-numeric: tabular-nums; color: var(--fg-2); font-size: 11px; }
+
+/* Empty state */
+#empty-state {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+  color: var(--fg-2); text-align: center;
+  padding: 32px 20px;
+}
+#empty-state .es-icon {
+  width: 52px; height: 52px; border-radius: 14px;
+  background: var(--bg-3); display: flex; align-items: center; justify-content: center;
+  color: var(--accent);
+}
+#empty-state h2 { font-size: 17px; font-weight: 600; color: var(--fg); }
+#empty-state p { font-size: 13px; max-width: 300px; line-height: 1.6; }
+
+.chip-row {
+  display: flex; flex-wrap: wrap; gap: 7px; margin-top: 6px;
+  justify-content: center;
+}
+.chip {
+  padding: 6px 13px; border-radius: 20px;
+  border: 1px solid var(--border); background: var(--bg-2);
+  color: var(--fg-2); font-size: 12px; cursor: pointer;
+  transition: all .15s; text-align: center;
+}
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Docs Modal ─────────────────────────────────────── */
+#docs-modal-overlay {
+  display: none; position: fixed; inset: 0;
+  background: rgba(0,0,0,.55); z-index: 200;
+  align-items: center; justify-content: center;
+  padding: 16px;
+}
+#docs-modal-overlay.open { display: flex; }
+#docs-modal {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  width: min(480px, 100%);
+  box-shadow: 0 20px 60px rgba(0,0,0,.5);
+  overflow: hidden;
+  animation: fadeIn .18s ease;
+}
+.dm-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 14px 18px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600; font-size: 14px; color: var(--fg);
+}
+.dm-close {
+  background: none; border: none; color: var(--fg-3);
+  font-size: 18px; cursor: pointer; padding: 0 3px; line-height: 1;
+}
+.dm-close:hover { color: var(--fg); }
+.dm-tabs {
+  display: flex; border-bottom: 1px solid var(--border);
+}
+.dm-tab {
+  flex: 1; padding: 10px; text-align: center;
+  background: none; border: none; color: var(--fg-2);
+  font-family: var(--font-ui); font-size: 13px; cursor: pointer;
+  border-bottom: 2px solid transparent; transition: all .15s;
+}
+.dm-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+.dm-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.dm-pane { display: none; flex-direction: column; gap: 10px; }
+.dm-pane.active { display: flex; }
+.dm-label { font-size: 11px; color: var(--fg-2); font-weight: 500; text-transform: uppercase; letter-spacing: .07em; }
+.dm-input {
+  width: 100%; padding: 9px 12px;
+  background: var(--bg-3); border: 1px solid var(--border);
+  border-radius: 7px; color: var(--fg);
+  font-family: var(--font-ui); font-size: 13px; outline: none;
+}
+.dm-input:focus { border-color: var(--accent); }
+.dm-textarea {
+  width: 100%; height: 120px; resize: vertical; padding: 9px 12px;
+  background: var(--bg-3); border: 1px solid var(--border);
+  border-radius: 7px; color: var(--fg);
+  font-family: var(--font-mono); font-size: 12.5px; line-height: 1.5; outline: none;
+}
+.dm-textarea:focus { border-color: var(--accent); }
+.dm-btn {
+  padding: 9px 18px; border-radius: 7px; border: none;
+  background: var(--accent); color: #fff;
+  font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: opacity .15s; align-self: flex-end;
+}
+.dm-btn:hover { opacity: .88; }
+.dm-btn:disabled { opacity: .45; cursor: not-allowed; }
+.dm-status {
+  font-size: 12px; padding: 8px 10px; border-radius: 6px;
+  display: none;
+}
+.dm-status.ok  { background: rgba(72,187,120,.12); color: #48bb78; display: block; }
+.dm-status.err { background: rgba(252,129,129,.12); color: #fc8181; display: block; }
+.dm-status.loading { background: var(--bg-3); color: var(--fg-2); display: block; }
+
+/* ── Mobile overlay ─────────────────────────────────── */
+#overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.5);
+  z-index: 99;
+}
+#overlay.visible { display: block; }
+
+/* ── RESPONSIVE ─────────────────────────────────────── */
+@media (max-width: 640px) {
+  /* Sidebar slides in as drawer */
+  #sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    transform: translateX(-100%);
+    width: 280px !important;
+    min-width: 280px !important;
+    transition: transform .25s ease;
+    box-shadow: none;
+  }
+  #sidebar.mobile-open {
+    transform: translateX(0);
+    box-shadow: 4px 0 32px rgba(0,0,0,.5);
+  }
+  /* Sidebar.collapsed doesn't hide on mobile — use transform */
+  #sidebar.collapsed {
+    width: 280px !important;
+    min-width: 280px !important;
+    transform: translateX(-100%);
+  }
+
+  /* Topbar tighter */
+  #topbar { padding: 10px 12px; }
+  #token-count { display: none; } /* save space on small screens */
+
+  /* Messages more padding */
+  #messages { padding: 12px; gap: 12px; }
+
+  /* Bigger avatars easier to read */
+  .msg-avatar { width: 26px; height: 26px; font-size: 12px; }
+
+  /* Input area — stack params below */
+  #input-area {
+    padding: 10px 12px;
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  }
+  #user-input { font-size: 16px; } /* prevent iOS zoom */
+
+  /* Params bar: two rows */
+  #params-bar {
+    gap: 6px;
+  }
+  .param-item input[type=range] { width: 55px; }
+
+  /* Chips smaller on mobile */
+  .chip { font-size: 11px; padding: 5px 10px; }
+
+  /* Empty state compact */
+  #empty-state { padding: 24px 16px; gap: 10px; }
+  #empty-state h2 { font-size: 15px; }
+
+  /* Message action buttons bigger touch targets */
+  .msg-action-btn { padding: 5px 12px; font-size: 12px; }
+}
+
+@media (max-width: 400px) {
+  /* Very small phones */
+  #params-bar { font-size: 11px; }
+  .param-item label { display: none; } /* hide "Temp" / "Context" labels, show only value */
+  .param-val::before { content: attr(data-label) " "; }
+}
+</style>
+</head>
+<body>
+<!-- Docs Modal -->
+<div id="docs-modal-overlay">
+  <div id="docs-modal">
+    <div class="dm-header">
+      <span>📄 Adaugă în RAG</span>
+      <button class="dm-close" id="dm-close">✕</button>
+    </div>
+    <div class="dm-tabs">
+      <button class="dm-tab active" data-pane="text">✍️ Text</button>
+      <button class="dm-tab"        data-pane="url">🌐 URL / Adresă locală</button>
+    </div>
+    <div class="dm-body">
+      <!-- Pane Text -->
+      <div class="dm-pane active" id="dm-pane-text">
+        <div class="dm-label">Titlu / nume fișier</div>
+        <input class="dm-input" id="dm-title" placeholder="Ex: reteta_placinta (fără spații)" maxlength="60">
+        <div class="dm-label">Conținut</div>
+        <textarea class="dm-textarea" id="dm-content" placeholder="Lipește orice text, notițe, instrucțiuni..."></textarea>
+        <div class="dm-status" id="dm-text-status"></div>
+        <button class="dm-btn" id="dm-text-save">Adaugă în RAG</button>
+      </div>
+      <!-- Pane URL -->
+      <div class="dm-pane" id="dm-pane-url">
+        <div class="dm-label">URL sau adresă locală</div>
+        <input class="dm-input" id="dm-url" placeholder="Ex: https://... sau 192.168.1.1:8080/pagina">
+        <div style="font-size:11px;color:var(--fg-3)">Funcționează cu orice pagină web accesibilă din Pi (inclusiv interfețe locale).</div>
+        <div class="dm-status" id="dm-url-status"></div>
+        <button class="dm-btn" id="dm-url-fetch">Descarcă și adaugă</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <div class="logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
+        </svg>
+        Asistent AI
+      </div>
+      <div class="model-select-wrap">
+        <label>Model</label>
+        <select id="model-select"><option>Se încarcă...</option></select>
+      </div>
+      <button id="new-chat-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>
+        Conversație nouă
+      </button>
+    </div>
+    <div class="sidebar-section-title">Istoric</div>
+    <div id="history-list"></div>
+    <div class="sidebar-footer">
+      <div id="status-dot">
+        <span class="dot"></span>
+        <span id="status-text">Se verifică Ollama...</span>
+      </div>
+      <button class="theme-toggle" id="theme-btn">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        Schimbă tema
+      </button>
+      <button id="sys-toggle">⚙ System prompt</button>
+    </div>
+  </aside>
+
+  <!-- Overlay mobile -->
+  <div id="overlay"></div>
+
+  <!-- Main -->
+  <main id="main">
+    <div id="topbar">
+      <button id="sidebar-toggle" title="Sidebar">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
+      </button>
+      <div id="chat-title">Conversație nouă</div>
+      <span id="token-count"></span>
+    </div>
+
+    <div id="messages-wrap">
+    <div id="messages">
+      <div id="empty-state">
+        <div class="es-icon">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
+        </div>
+        <h2>Cum te pot ajuta?</h2>
+        <p>Modelul rulează local pe Raspberry Pi. Nicio cerere nu pleacă din rețea.</p>
+        <div class="chip-row" id="suggestion-chips"></div>
+      </div>
+    </div>
+    <button id="scroll-down-btn" title="Mergi la final" hidden>↓</button>
+    </div>
+
+    <!-- System prompt panel (hidden) -->
+    <div id="sys-panel" hidden>
+      <div class="sys-panel-header">
+        <span>System Prompt</span>
+        <button class="sys-close-btn" id="sys-close">✕</button>
+      </div>
+      <textarea id="sys-input" placeholder="Ex: Ești un asistent care răspunde întotdeauna în română, concis și la obiect."></textarea>
+    </div>
+
+    <div id="input-area">
+      <div id="input-wrap">
+        <textarea id="user-input" rows="1" placeholder="Scrie... (Enter = trimite)"></textarea>
+        <button id="send-btn" title="Trimite">
+          <svg id="send-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+          </svg>
+        </button>
+      </div>
+      <div id="params-bar">
+        <div class="param-item">
+          <label for="temp-range">Temp</label>
+          <input type="range" id="temp-range" min="0" max="2" step="0.1" value="0.7">
+          <span class="param-val" id="temp-val" data-label="Temp">0.7</span>
+        </div>
+        <div class="param-item">
+          <label for="ctx-range">Context</label>
+          <input type="range" id="ctx-range" min="512" max="8192" step="512" value="4096">
+          <span class="param-val" id="ctx-val" data-label="Ctx">4096</span>
+        </div>
+        <div class="param-item">
+          <button class="msg-action-btn" id="search-toggle" title="Căutare web">🔍 Web</button>
+        </div>
+        <div class="param-item">
+          <label for="search-n">Surse</label>
+          <input type="number" id="search-n" min="1" max="20" value="4" title="Câte surse web să caute">
+        </div>
+        <div class="param-item" style="gap:4px">
+          <button class="msg-action-btn" id="rag-toggle" title="Documente locale">📄 Docs</button>
+          <button class="msg-action-btn" id="rag-add-btn" title="Adaugă în RAG" style="padding:4px 8px">＋</button>
+        </div>
+        <div class="param-item" style="margin-left:auto">
+          <button class="msg-action-btn" id="clear-btn">🗑</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────
+const OLLAMA_API  = 'api/ollama.php';
+const SEARCH_API  = 'api/search.php';
+const CHAT_API    = 'api/chat.php';
+const CHATS_API   = 'api/chats.php';
+
+let chats = [];              // lista scurta [{id,title,created,updated}] fara mesaje
+let currentChatId   = null;
+let currentChatFull = null;  // obiectul complet al conversatiei curente (cu mesaje)
+let isStreaming = false;
+let abortCtrl  = null;
+let currentTheme = null;
+let saveTimer  = null;
+let currentGenId = null;     // id-ul generarii curente (pentru Stop pe server)
+let pendingPoll  = null;     // timer cand un raspuns se genereaza inca pe server
+const PENDING_MAX_MS = 15 * 60 * 1000;   // dupa 15 min consideram generarea moarta
+
+const suggestions = [
+  'Explică-mi cum funcționează un motor electric',
+  'Scrie un script Python care citește un CSV',
+  'Care sunt avantajele Linux față de Windows?',
+  'Ajută-mă să scriu un email formal',
+];
+
+// ── Persistenta server-side ───────────────────────────
+async function saveChat(chat) {
+  try {
+    await fetch(CHATS_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(chat)
+    });
+  } catch(e) { console.warn('saveChat:', e); }
+}
+function scheduleSave(chat) {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => saveChat(chat), 800);
+}
+async function deleteChat_server(id) {
+  try { await fetch(CHATS_API + '?id=' + encodeURIComponent(id), { method: 'DELETE' }); } catch {}
+}
+async function loadChats() {
+  try {
+    const r = await fetch(CHATS_API);
+    chats = r.ok ? (await r.json()) : [];
+  } catch { chats = []; }
+}
+async function loadFullChat(id) {
+  try {
+    const r = await fetch(CHATS_API + '?id=' + encodeURIComponent(id));
+    if (r.ok) return await r.json();
+  } catch {}
+  return null;
+}
+function saveChats() { /* no-op – compatibilitate */ }
+function saveSysPrompt(v) {
+  try { localStorage.setItem('ai_sys', v); } catch {}
+}
+function loadSysPrompt() {
+  try { return localStorage.getItem('ai_sys') || ''; } catch { return ''; }
+}
+// tema si model raman in localStorage (preferinte de browser, nu conversatii)
+function saveTheme(t) {
+  try { localStorage.setItem('ai_theme', t || ''); } catch {}
+}
+function loadTheme() {
+  try { return localStorage.getItem('ai_theme') || ''; } catch { return ''; }
+}
+
+// ── DOM refs ─────────────────────────────────────────
+const $sidebar    = document.getElementById('sidebar');
+const $overlay    = document.getElementById('overlay');
+const $sidebarTog = document.getElementById('sidebar-toggle');
+const $modelSel   = document.getElementById('model-select');
+const $newChat    = document.getElementById('new-chat-btn');
+const $histList   = document.getElementById('history-list');
+const $messages   = document.getElementById('messages');
+const $emptyState = document.getElementById('empty-state');
+const $input      = document.getElementById('user-input');
+const $sendBtn    = document.getElementById('send-btn');
+const $sendIcon   = document.getElementById('send-icon');
+const $statusDot  = document.getElementById('status-dot');
+const $statusTxt  = document.getElementById('status-text');
+const $tokenCount = document.getElementById('token-count');
+const $chatTitle  = document.getElementById('chat-title');
+const $sysToggle  = document.getElementById('sys-toggle');
+const $sysPanel   = document.getElementById('sys-panel');
+const $sysClose   = document.getElementById('sys-close');
+const $sysInput   = document.getElementById('sys-input');
+const $themeBtn   = document.getElementById('theme-btn');
+const $clearBtn      = document.getElementById('clear-btn');
+const $searchToggle  = document.getElementById('search-toggle');
+const $ragToggle     = document.getElementById('rag-toggle');
+const $chips      = document.getElementById('suggestion-chips');
+const $tempRange  = document.getElementById('temp-range');
+const $tempVal    = document.getElementById('temp-val');
+const $ctxRange   = document.getElementById('ctx-range');
+const $ctxVal     = document.getElementById('ctx-val');
+
+// ── Scroll inteligent ─────────────────────────────────
+// Pagina urmareste textul nou DOAR daca esti deja jos. Daca urci sa citesti,
+// ramane unde esti; apare butonul ↓ ca sa revii la final cand vrei.
+let followBottom = true;
+const $scrollDownBtn = document.getElementById('scroll-down-btn');
+
+function distFromBottom() {
+  return $messages.scrollHeight - $messages.scrollTop - $messages.clientHeight;
+}
+function updateScrollBtn() {
+  $scrollDownBtn.hidden = distFromBottom() < 60;
+}
+$messages.addEventListener('scroll', () => {
+  followBottom = distFromBottom() < 40;
+  updateScrollBtn();
+}, { passive: true });
+$scrollDownBtn.onclick = () => scrollBottom(true);
+
+
+// ── Mobile detection ──────────────────────────────────
+function isMobile() { return window.innerWidth <= 640; }
+
+// ── Init ─────────────────────────────────────────────
+applyTheme(loadTheme());
+$sysInput.value = loadSysPrompt();
+suggestions.forEach(s => {
+  const chip = document.createElement('button');
+  chip.className = 'chip'; chip.textContent = s;
+  chip.onclick = () => { $input.value = s; sendMessage(); };
+  $chips.appendChild(chip);
+});
+checkOllama();
+loadModels();
+
+// Incarca conversatiile de pe server, apoi porneste
+(async () => {
+  await loadChats();
+  renderHistory();
+  if (chats.length > 0) {
+    await switchChat(chats[0].id);
+  } else {
+    newChat();
+  }
+})();
+
+// ── Theme ────────────────────────────────────────────
+function applyTheme(t) {
+  currentTheme = t || null;
+  if (t === 'dark') document.documentElement.dataset.theme = 'dark';
+  else if (t === 'light') document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
+  saveTheme(t);
+}
+$themeBtn.onclick = () => {
+  const themes = [null, 'dark', 'light'];
+  const next = themes[(themes.indexOf(currentTheme) + 1) % 3];
+  applyTheme(next);
+};
+
+// ── Sidebar ──────────────────────────────────────────
+function openSidebar() {
+  if (isMobile()) {
+    $sidebar.classList.add('mobile-open');
+    $sidebar.classList.remove('collapsed');
+    $overlay.classList.add('visible');
+  } else {
+    $sidebar.classList.remove('collapsed');
+  }
+}
+function closeSidebar() {
+  if (isMobile()) {
+    $sidebar.classList.remove('mobile-open');
+    $overlay.classList.remove('visible');
+  } else {
+    $sidebar.classList.add('collapsed');
+  }
+}
+function toggleSidebar() {
+  if (isMobile()) {
+    if ($sidebar.classList.contains('mobile-open')) closeSidebar();
+    else openSidebar();
+  } else {
+    if ($sidebar.classList.contains('collapsed')) openSidebar();
+    else closeSidebar();
+  }
+}
+
+$sidebarTog.onclick = toggleSidebar;
+$overlay.onclick = closeSidebar;
+
+// Auto-close sidebar on mobile when switching chat
+function maybeCloseSidebarOnMobile() {
+  if (isMobile()) closeSidebar();
+}
+
+// ── System prompt ────────────────────────────────────
+$sysToggle.onclick = () => { $sysPanel.hidden = !$sysPanel.hidden; };
+$sysClose.onclick  = () => { $sysPanel.hidden = true; };
+$sysInput.oninput  = () => saveSysPrompt($sysInput.value);
+
+// ── Params ───────────────────────────────────────────
+$tempRange.oninput = () => $tempVal.textContent = $tempRange.value;
+$ctxRange.oninput  = () => $ctxVal.textContent  = $ctxRange.value;
+
+// ── Search toggle ─────────────────────────────────────
+$searchToggle.onclick = () => {
+  const on = $searchToggle.classList.toggle('active');
+  $searchToggle.textContent = on ? '🔍 Web ON' : '🔍 Web';
+  try { localStorage.setItem('ai_search', on ? '1' : '0'); } catch {}
+};
+try { if (localStorage.getItem('ai_search') === '1') $searchToggle.click(); } catch {}
+
+// ── RAG toggle ────────────────────────────────────────
+$ragToggle.onclick = () => {
+  const on = $ragToggle.classList.toggle('active');
+  $ragToggle.textContent = on ? '📄 Docs ON' : '📄 Docs';
+  try { localStorage.setItem('ai_rag', on ? '1' : '0'); } catch {}
+};
+try { if (localStorage.getItem('ai_rag') === '1') $ragToggle.click(); } catch {}
+
+// ── Ollama status ────────────────────────────────────
+async function checkOllama() {
+  try {
+    const r = await fetch(OLLAMA_API + '?action=ping');
+    if (r.ok) {
+      $statusDot.className = 'ok';
+      $statusTxt.textContent = 'Ollama activ';
+    } else throw new Error();
+  } catch {
+    $statusDot.className = 'err';
+    $statusTxt.textContent = 'Ollama offline';
+  }
+}
+
+async function loadModels() {
+  try {
+    const r = await fetch(OLLAMA_API + '?action=models');
+    const data = await r.json();
+    const models = data.models || [];
+    $modelSel.innerHTML = '';
+    if (models.length === 0) {
+      $modelSel.innerHTML = '<option value="">Niciun model găsit</option>';
+      return;
+    }
+    models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.name; opt.textContent = m.name;
+      $modelSel.appendChild(opt);
+    });
+    try {
+      const last = localStorage.getItem('ai_model');
+      if (last && models.find(m => m.name === last)) $modelSel.value = last;
+    } catch {}
+  } catch {
+    $modelSel.innerHTML = '<option value="">Eroare la modele</option>';
+  }
+}
+$modelSel.onchange = () => {
+  try { localStorage.setItem('ai_model', $modelSel.value); } catch {}
+};
+
+// ── Chat management ───────────────────────────────────
+function newChat() {
+  const id = Date.now().toString();
+  const chat = { id, title: 'Conversație nouă', messages: [], created: Date.now(), updated: Date.now() };
+  currentChatFull = chat;
+  chats.unshift({ id: chat.id, title: chat.title, created: chat.created, updated: chat.updated });
+  saveChat(chat);   // salveaza imediat pe server
+  currentChatId = id;
+  renderHistory();
+  renderMessages();
+  maybeCloseSidebarOnMobile();
+}
+
+async function switchChat(id) {
+  currentChatId = id;
+  renderHistory();
+  // Incarca conversatia completa de pe server
+  const full = await loadFullChat(id);
+  currentChatFull = full || { id, title: 'Conversație nouă', messages: [], created: Date.now(), updated: Date.now() };
+  renderMessages();
+  maybeCloseSidebarOnMobile();
+}
+
+function getCurrentChat() {
+  return currentChatFull;
+}
+
+async function deleteChat(id, e) {
+  e.stopPropagation();
+  chats = chats.filter(c => c.id !== id);
+  await deleteChat_server(id);
+  if (currentChatId === id) {
+    currentChatFull = null;
+    if (chats.length > 0) await switchChat(chats[0].id);
+    else newChat();
+  } else {
+    renderHistory();
+  }
+}
+
+$newChat.onclick = () => { newChat(); maybeCloseSidebarOnMobile(); };
+$clearBtn.onclick = async () => {
+  const chat = getCurrentChat();
+  if (chat) {
+    chat.messages = [];
+    chat.title = 'Conversație nouă';
+    chat.updated = Date.now();
+    // update si in lista scurta
+    const entry = chats.find(c => c.id === chat.id);
+    if (entry) { entry.title = chat.title; entry.updated = chat.updated; }
+    await saveChat(chat);
+    renderMessages();
+    $chatTitle.textContent = chat.title;
+    renderHistory();
+  }
+};
+
+function renderHistory() {
+  $histList.innerHTML = '';
+  chats.forEach(chat => {
+    const el = document.createElement('div');
+    el.className = 'history-item' + (chat.id === currentChatId ? ' active' : '');
+    el.innerHTML = `
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span class="hi-title">${escHtml(chat.title)}</span>
+      <button class="hi-del" title="Șterge">✕</button>`;
+    el.onclick = () => switchChat(chat.id);
+    el.querySelector('.hi-del').onclick = (e) => deleteChat(chat.id, e);
+    $histList.appendChild(el);
+  });
+}
+
+// ── Render messages ───────────────────────────────────
+function renderMessages(keepScroll = false) {
+  const prevTop = $messages.scrollTop;
+  const chat = getCurrentChat();
+  if (!chat || chat.messages.length === 0) {
+    $messages.innerHTML = '';
+    $messages.appendChild($emptyState);
+    $emptyState.hidden = false;
+    $chatTitle.textContent = chat ? chat.title : 'Conversație nouă';
+    $tokenCount.textContent = '';
+    return;
+  }
+  $emptyState.hidden = true;
+  $messages.innerHTML = '';
+  chat.messages.forEach(msg => appendMsgEl(msg.role, msg.content, false, msg));
+  renderPending(chat);
+  $chatTitle.textContent = chat.title;
+  countTokens(chat);
+  if (keepScroll && !followBottom) { $messages.scrollTop = prevTop; updateScrollBtn(); }
+  else scrollBottom(true);
+}
+
+// Raspuns care se genereaza inca pe server (browserul a fost inchis intre timp)
+function isPendingFresh(chat) {
+  return !!(chat && chat.pending && Date.now() - (chat.pending.started || 0) < PENDING_MAX_MS);
+}
+function renderPending(chat) {
+  clearTimeout(pendingPoll);
+  if (!isPendingFresh(chat) || isStreaming) return;
+  const wrap = appendMsgEl('ai', '', true, { model: chat.pending.model });
+  const el = wrap.querySelector('.msg-content');
+  el.innerHTML = (chat.pending.text ? mdToHtml(chat.pending.text) : '')
+    + `<div style="color:var(--fg-2);font-size:12px;margin-top:6px">⏳ Se generează încă pe server...</div>`;
+  const id = chat.id;
+  pendingPoll = setTimeout(async () => {
+    if (currentChatId !== id || isStreaming) return;
+    const full = await loadFullChat(id);
+    if (full && currentChatId === id && !isStreaming) { currentChatFull = full; renderMessages(true); }
+    else if (currentChatId === id) renderPending(chat);
+  }, 2500);
+}
+
+function appendMsgEl(role, content, streaming = false, meta = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = `msg-wrap ${role}`;
+  const avatar = role === 'user' ? 'Tu' : 'AI';
+  // Fiecare raspuns pastreaza numele modelului care l-a scris (pentru comparatii)
+  const roleLabel = role === 'user' ? 'Tu' : escHtml(meta.model || 'Asistent');
+  const contentHtml = role === 'ai' ? mdToHtml(content) : escHtml(content).replace(/\n/g, '<br>');
+  wrap.innerHTML = `
+    <div class="msg-avatar">${avatar === 'Tu' ? '👤' : '🤖'}</div>
+    <div class="msg-body">
+      <div class="msg-role">${roleLabel}</div>
+      <div class="msg-content ${streaming ? 'cursor' : ''}">${contentHtml}</div>
+      ${!streaming ? `<div class="msg-actions">
+        <button class="msg-action-btn copy-btn">Copiază</button>
+        ${role === 'ai' ? '<button class="msg-action-btn regen-btn">Regenerează</button>' : ''}
+        ${role === 'user' ? '<button class="msg-action-btn edit-btn">✏ Editează</button>' : ''}
+      </div>` : ''}
+    </div>`;
+  if (!streaming) {
+    const copyBtn = wrap.querySelector('.copy-btn');
+    if (copyBtn) copyBtn.onclick = () => {
+      navigator.clipboard.writeText(content).then(() => { copyBtn.textContent = '✓ Copiat'; setTimeout(() => { copyBtn.textContent = 'Copiază'; }, 1500); }).catch(() => {});
+    };
+    const regenBtn = wrap.querySelector('.regen-btn');
+    if (regenBtn) regenBtn.onclick = regenLast;
+    const editBtn = wrap.querySelector('.edit-btn');
+    if (editBtn) editBtn.onclick = () => startEditMsg(wrap, content);
+  }
+  if (role === 'ai' && !streaming && meta.sources) {
+    attachInlineCites(wrap.querySelector('.msg-content'), meta.sources);
+  }
+  $messages.appendChild(wrap);
+  return wrap;
+}
+
+// ── Citatii inline: badge cu domeniul la finalul fiecarui paragraf ──
+// Leaga fiecare paragraf de sursa(ele) cu care are cele mai multe cuvinte comune
+// (nume, cifre, termeni). Nu depinde de model — merge si cu modele mici.
+const CITE_STOP = new Set(('este sunt care pentru dintre acest aceasta aceste acesta fost avea doar mult foarte '
+  + 'acum unde cand cum dupa inainte prin spre peste toate toti fiind poate face that this with from have were '
+  + 'which their about into they also been more than will would there what when where your other some such').split(' '));
+
+function citeWords(s) {
+  const w = (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[a-z0-9]+/g) || [];
+  return w.filter(x => (x.length >= 4 || /^\d{2,}$/.test(x)) && !CITE_STOP.has(x));
+}
+
+function citeDomain(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return url; }
+}
+
+function addCiteBadge(el, src) {
+  el._cites = el._cites || new Set();
+  if (el._cites.has(src.url)) return;
+  el._cites.add(src.url);
+  const a = document.createElement('a');
+  a.className = 'cite-badge';
+  a.href = src.url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.title = src.title || src.url;
+  a.textContent = citeDomain(src.url);
+  el.appendChild(document.createTextNode(' '));
+  el.appendChild(a);
+}
+
+function attachInlineCites(container, sources) {
+  if (!container || !sources || !sources.length) return;
+  if (container.querySelector('.cite-badge')) return;  // modelul a pus deja citatii
+  const blocks = [...container.querySelectorAll('p, li, blockquote')]
+    .filter(b => !b.closest('pre') && b.textContent.trim().length > 20);
+  if (!blocks.length) return;
+
+  const srcSets = sources.map(s => new Set(citeWords((s.title || '') + ' ' + (s.snippet || ''))));
+  const used = new Set();
+
+  blocks.forEach(b => {
+    const words = new Set(citeWords(b.textContent));
+    srcSets
+      .map((set, i) => { let c = 0; words.forEach(w => { if (set.has(w)) c++; }); return [c, i]; })
+      .filter(([c]) => c >= 2)
+      .sort((x, y) => y[0] - x[0])
+      .slice(0, 2)
+      .forEach(([, i]) => { addCiteBadge(b, sources[i]); used.add(i); });
+  });
+
+  // Sursele care nu se potrivesc clar cu niciun paragraf merg la ultimul paragraf
+  const last = blocks[blocks.length - 1];
+  sources.forEach((s, i) => { if (!used.has(i)) addCiteBadge(last, s); });
+}
+
+function startEditMsg(wrap, originalContent) {
+  if (isStreaming) return;
+  const contentEl = wrap.querySelector('.msg-content');
+  const actionsEl = wrap.querySelector('.msg-actions');
+  const originalHtml = contentEl.innerHTML;
+
+  contentEl.innerHTML = '';
+  contentEl.style.padding = '0';
+  contentEl.style.background = 'none';
+  contentEl.style.border = 'none';
+
+  const editWrap = document.createElement('div');
+  editWrap.className = 'msg-edit-wrap';
+  editWrap.innerHTML = `
+    <textarea class="msg-edit-textarea">${escHtml(originalContent)}</textarea>
+    <div class="msg-edit-actions">
+      <button class="msg-edit-save">Retrimite ↵</button>
+      <button class="msg-edit-cancel">Anulează</button>
+    </div>`;
+  contentEl.appendChild(editWrap);
+  if (actionsEl) actionsEl.hidden = true;
+
+  const ta = editWrap.querySelector('.msg-edit-textarea');
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; });
+  ta.style.height = ta.scrollHeight + 'px';
+
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSaveEdit(); }
+    if (e.key === 'Escape') doCancel();
+  });
+
+  editWrap.querySelector('.msg-edit-save').onclick = doSaveEdit;
+  editWrap.querySelector('.msg-edit-cancel').onclick = doCancel;
+
+  function doCancel() {
+    contentEl.innerHTML = originalHtml;
+    contentEl.style.padding = '';
+    contentEl.style.background = '';
+    contentEl.style.border = '';
+    if (actionsEl) actionsEl.hidden = false;
+  }
+
+  async function doSaveEdit() {
+    const newText = ta.value.trim();
+    if (!newText || newText === originalContent) { doCancel(); return; }
+
+    const chat = getCurrentChat();
+    if (!chat) { doCancel(); return; }
+
+    const allWraps = [...$messages.querySelectorAll('.msg-wrap.user')];
+    const myIndex = allWraps.indexOf(wrap);
+    if (myIndex === -1) { doCancel(); return; }
+
+    let userCount = -1;
+    let msgIndex = -1;
+    for (let i = 0; i < chat.messages.length; i++) {
+      if (chat.messages[i].role === 'user') {
+        userCount++;
+        if (userCount === myIndex) { msgIndex = i; break; }
+      }
+    }
+    if (msgIndex === -1) { doCancel(); return; }
+
+    // Sterge mesajul editat si tot ce urmeaza; sendMessage il adauga o singura data
+    chat.messages.splice(msgIndex);
+    await saveChat(chat);
+
+    renderMessages();
+    $input.value = newText;
+    sendMessage();
+  }
+}
+
+function scrollBottom(force = false) {
+  if (force) followBottom = true;
+  if (followBottom) $messages.scrollTop = $messages.scrollHeight;
+  updateScrollBtn();
+}
+
+function countTokens(chat) {
+  const approx = chat.messages.reduce((s, m) => s + m.content.length, 0);
+  const tok = Math.round(approx / 4);
+  $tokenCount.textContent = `~${tok.toLocaleString('ro')} tok`;
+}
+
+// ── Send ──────────────────────────────────────────────
+$input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!isStreaming) sendMessage(); }
+});
+$sendBtn.onclick = () => {
+  if (isStreaming) {
+    if (currentGenId) fetch(CHAT_API + '?stop=' + encodeURIComponent(currentGenId)).catch(() => {});
+    abortCtrl?.abort(); stopStreaming();
+  }
+  else sendMessage();
+};
+
+$input.addEventListener('input', () => {
+  $input.style.height = 'auto';
+  $input.style.height = Math.min($input.scrollHeight, 140) + 'px';
+});
+
+async function sendMessage() {
+  const text = $input.value.trim();
+  if (!text || isStreaming) return;
+  const model = $modelSel.value;
+  if (!model) { alert('Selectează un model!'); return; }
+
+  $input.value = ''; $input.style.height = 'auto';
+
+  const chat = getCurrentChat();
+  if (!chat) return;
+  if (isPendingFresh(chat)) {
+    $input.value = text;
+    alert('Răspunsul anterior se generează încă. Așteaptă să termine.');
+    return;
+  }
+  delete chat.pending;
+  clearTimeout(pendingPoll);
+
+  $emptyState.hidden = true;
+
+  chat.messages.push({ role: 'user', content: text });
+  if (chat.messages.length === 1) {
+    chat.title = text.slice(0, 42) + (text.length > 42 ? '…' : '');
+    $chatTitle.textContent = chat.title;
+    // update titlu si in lista scurta
+    const entry = chats.find(c => c.id === chat.id);
+    if (entry) entry.title = chat.title;
+    renderHistory();
+  }
+  appendMsgEl('user', text);
+  scrollBottom(true);
+  // Salvam IMEDIAT intrebarea: serverul scrie raspunsul in acelasi fisier,
+  // chiar daca inchizi browserul in timp ce raspunde.
+  clearTimeout(saveTimer);
+  await saveChat(chat);
+  const genId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  currentGenId = genId;
+
+  const msgs = [];
+  const sys = $sysInput.value.trim();
+  if (sys) msgs.push({ role: 'system', content: sys });
+  chat.messages.forEach(m => msgs.push({ role: m.role === 'ai' ? 'assistant' : m.role, content: m.content }));
+
+  const streamWrap = appendMsgEl('ai', '', true, { model });
+  const streamContent = streamWrap.querySelector('.msg-content');
+  scrollBottom();
+
+  setStreaming(true);
+  abortCtrl = new AbortController();
+  let fullText = '';
+  let streamSources = [];
+
+  try {
+    const opts = {
+      temperature: parseFloat($tempRange.value),
+      num_ctx: parseInt($ctxRange.value),
+    };
+
+    const resp = await fetch(CHAT_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        messages: msgs,
+        options: opts,
+        search:   $searchToggle.classList.contains('active'),
+        rag:      $ragToggle.classList.contains('active'),
+        search_n: parseInt(document.getElementById('search-n').value) || 4,
+        chat_id:  chat.id,
+        gen_id:   genId
+      }),
+      signal: abortCtrl.signal
+    });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const parts = buf.split('\n');
+      buf = parts.pop();
+      for (const line of parts) {
+        if (!line.trim()) continue;
+        let json; try { json = JSON.parse(line); } catch { continue; }
+        if (json.status === 'rag') {
+          if (json.chunks > 0) {
+            streamContent.innerHTML = `<span style="color:#48bb78;font-size:12px">📄 Găsit în documente: ${json.chunks} chunk-uri relevante</span>`;
+          }
+        } else if (json.status === 'query_gen') {
+          streamContent.innerHTML = `<span style="color:var(--fg-2);font-size:12px">✍️ Modelul alege ce să caute...</span>`;
+        } else if (json.status === 'search') {
+          streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Căutat: <em>${escHtml(json.query)}</em> — ${json.count} rezultate</span>`;
+        } else if (json.status === 'search_auto') {
+          streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Modelul caută singur: <em>${escHtml(json.query || '')}</em></span>`;
+        } else if (json.status === 'sources' && json.list) {
+          streamSources = json.list;
+        } else if (json.status === 'search_off') {
+          streamContent.innerHTML = `<span style="color:var(--warning);font-size:12px">🔍 Căutarea web e oprită</span>`;
+        } else if (json.error) {
+          fullText += `\n⚠ ${json.error}`;
+        } else if (json.message?.content) {
+          fullText += json.message.content;
+          streamContent.innerHTML = mdToHtml(fullText) + '<span class="cursor-end">▋</span>';
+        }
+        scrollBottom();
+      }
+    }
+
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      fullText = fullText || '(oprit)';
+    } else {
+      fullText = fullText || '⚠ Eroare la comunicarea cu Ollama. Verifică că rulează pe portul 11434.';
+    }
+  }
+
+  streamContent.classList.remove('cursor');
+  streamContent.innerHTML = mdToHtml(fullText);
+
+  // Citatii inline: badge cu domeniul la finalul paragrafelor
+  attachInlineCites(streamContent, streamSources);
+
+  const actionsDiv = document.createElement('div');
+  actionsDiv.className = 'msg-actions';
+  actionsDiv.innerHTML = '<button class="msg-action-btn copy-btn">Copiează</button><button class="msg-action-btn regen-btn">Regenerează</button>';
+  actionsDiv.querySelector('.copy-btn').onclick = () => {
+    navigator.clipboard.writeText(fullText).then(() => {
+      actionsDiv.querySelector('.copy-btn').textContent = '✓ Copiat';
+      setTimeout(() => { actionsDiv.querySelector('.copy-btn').textContent = 'Copiează'; }, 1500);
+    }).catch(() => {});
+  };
+  actionsDiv.querySelector('.regen-btn').onclick = regenLast;
+  streamWrap.querySelector('.msg-body').appendChild(actionsDiv);
+
+  chat.messages.push({ role: 'ai', content: fullText, model, sources: streamSources, gen_id: genId });
+  delete chat.pending;
+  currentGenId = null;
+  chat.updated = Date.now();
+  const _entry = chats.find(c => c.id === chat.id);
+  if (_entry) _entry.updated = chat.updated;
+  await saveChat(chat);   // salveaza complet dupa fiecare raspuns
+  countTokens(chat);
+  stopStreaming();
+  scrollBottom();
+}
+
+async function regenLast() {
+  const chat = getCurrentChat();
+  if (!chat || chat.messages.length < 2) return;
+  if (chat.messages[chat.messages.length - 1].role === 'ai') chat.messages.pop();
+  const lastUser = chat.messages.pop();   // sendMessage il readauga o singura data
+  if (!lastUser || lastUser.role !== 'user') { if (lastUser) chat.messages.push(lastUser); renderMessages(); return; }
+  await saveChat(chat);
+  renderMessages();
+  $input.value = lastUser.content;
+  setTimeout(sendMessage, 50);
+}
+
+function setStreaming(v) {
+  isStreaming = v;
+  $sendBtn.disabled = false;
+  if (v) {
+    $sendBtn.classList.add('stop');
+    $sendBtn.title = 'Oprește';
+    $sendIcon.innerHTML = '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>';
+  } else {
+    $sendBtn.classList.remove('stop');
+    $sendBtn.title = 'Trimite';
+    $sendIcon.innerHTML = '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>';
+  }
+}
+function stopStreaming() { setStreaming(false); abortCtrl = null; }
+
+// ── Markdown renderer (minimal) ───────────────────────
+function mdToHtml(md) {
+  if (!md) return '';
+  let h = escHtml(md);
+  h = h.replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+    `<pre><code class="lang-${lang}">${code.trim()}</code></pre>`);
+  h = h.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  h = h.replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>');
+  h = h.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  h = h.replace(/\*(.+?)\*/g, '<em>$1</em>');
+  h = h.replace(/__(.+?)__/g, '<strong>$1</strong>');
+  h = h.replace(/_(.+?)_/g, '<em>$1</em>');
+  h = h.replace(/^### (.+)$/gm, '<h3>$1</h3>');
+  h = h.replace(/^## (.+)$/gm, '<h2>$1</h2>');
+  h = h.replace(/^# (.+)$/gm, '<h1>$1</h1>');
+  h = h.replace(/^&gt; (.+)$/gm, '<blockquote>$1</blockquote>');
+  h = h.replace(/^(\s*)[*\-] (.+)$/gm, '<li>$2</li>');
+  h = h.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+  h = h.replace(/^\d+\. (.+)$/gm, '<li>$1</li>');
+  h = h.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  // Inline citation badges: {{cite:URL}} → clickable domain badge
+  h = h.replace(/\{\{cite:(https?:\/\/[^\s\}]+)\}\}/g, (_, url) => {
+    let domain;
+    try { domain = new URL(url).hostname.replace(/^www\./, ''); } catch { domain = url; }
+    return ` <a class="cite-badge" href="${url}" target="_blank" rel="noopener">${domain}</a>`;
+  });
+  h = h.replace(/\n\n+/g, '</p><p>');
+  h = h.replace(/\n/g, '<br>');
+  h = '<p>' + h + '</p>';
+  h = h.replace(/<p>(<h[1-3]>|<ul>|<ol>|<pre>|<blockquote>)/g, '$1');
+  h = h.replace(/(<\/h[1-3]>|<\/ul>|<\/ol>|<\/pre>|<\/blockquote>)<\/p>/g, '$1');
+  h = h.replace(/<p><\/p>/g, '');
+  return h;
+}
+
+// ── Docs Modal ───────────────────────────────────────
+(function() {
+  const overlay  = document.getElementById('docs-modal-overlay');
+  const addBtn   = document.getElementById('rag-add-btn');
+  const closeBtn = document.getElementById('dm-close');
+  const tabs     = document.querySelectorAll('.dm-tab');
+  const panes    = document.querySelectorAll('.dm-pane');
+
+  addBtn.onclick  = () => overlay.classList.add('open');
+  closeBtn.onclick = () => overlay.classList.remove('open');
+  overlay.onclick  = (e) => { if (e.target === overlay) overlay.classList.remove('open'); };
+
+  tabs.forEach(tab => {
+    tab.onclick = () => {
+      tabs.forEach(t => t.classList.remove('active'));
+      panes.forEach(p => p.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById('dm-pane-' + tab.dataset.pane).classList.add('active');
+    };
+  });
+
+  function setStatus(el, type, msg) {
+    el.className = 'dm-status ' + type;
+    el.textContent = msg;
+  }
+
+  document.getElementById('dm-text-save').onclick = async function() {
+    const content = document.getElementById('dm-content').value.trim();
+    const title   = document.getElementById('dm-title').value.trim();
+    const st      = document.getElementById('dm-text-status');
+    if (!content) { setStatus(st, 'err', '⚠ Completează conținutul'); return; }
+
+    this.disabled = true;
+    setStatus(st, 'loading', '⏳ Se salvează și indexează...');
+    try {
+      const r = await fetch('api/rag_add.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'text', content, title: title || undefined })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        setStatus(st, 'ok', `✓ Salvat ca ${d.file}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
+        document.getElementById('dm-content').value = '';
+        document.getElementById('dm-title').value   = '';
+      } else {
+        setStatus(st, 'err', '⚠ ' + (d.error || 'Eroare'));
+      }
+    } catch(e) {
+      setStatus(st, 'err', '⚠ Eroare de rețea: ' + e.message);
+    }
+    this.disabled = false;
+  };
+
+  document.getElementById('dm-url-fetch').onclick = async function() {
+    const url = document.getElementById('dm-url').value.trim();
+    const st  = document.getElementById('dm-url-status');
+    if (!url) { setStatus(st, 'err', '⚠ Introdu un URL'); return; }
+
+    this.disabled = true;
+    setStatus(st, 'loading', '⏳ Se descarcă pagina...');
+    try {
+      const r = await fetch('api/rag_add.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'url', url })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        const title = d.title ? ` „${d.title}"` : '';
+        setStatus(st, 'ok', `✓ Descărcat${title} → ${d.file}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
+        document.getElementById('dm-url').value = '';
+      } else {
+        setStatus(st, 'err', '⚠ ' + (d.error || 'Eroare la fetch'));
+      }
+    } catch(e) {
+      setStatus(st, 'err', '⚠ ' + e.message);
+    }
+    this.disabled = false;
+  };
+})();
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+</script>
+</body>
+</html>

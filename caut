@@ -1,0 +1,153 @@
+#!/bin/bash
+# =============================================================================
+# caut — motor de căutare în terminal, prin Firefox real
+#
+# Instalare:
+#   cp caut /usr/local/bin/caut && chmod +x /usr/local/bin/caut
+#
+# Folosire:
+#   caut cine e primarul Sibiului
+#   caut -n 5 cum instalez docker pe debian
+#   caut -u pret bitcoin                 # doar linkuri
+#   caut -t stiri romania                # doar titluri
+#   caut -l cum compilez llama.cpp       # text lung (fără tăiere)
+#   caut -p cine e presedintele Romaniei # promptul pe care l-ar vedea modelul
+#   caut -d ceva                         # cu diagnostic
+#
+# Nu trebuie ghilimele: tot ce scrii după opțiuni devine interogarea.
+# =============================================================================
+
+API_DIR=/var/www/html/web-ui/api
+GECKO_DIR=/var/www/html/web-ui/GECKO_search
+
+N=3
+MOD=normal
+DEBUG=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -n) N="${2:-3}"; shift 2 ;;
+        -u) MOD=urls;    shift ;;
+        -t) MOD=titluri; shift ;;
+        -l) MOD=lung;    shift ;;
+        -p) MOD=prompt;  shift ;;
+        -d) DEBUG="--debug"; shift ;;
+        -h|--help)
+            sed -n '3,20p' "$0" | sed 's/^# \?//'
+            exit 0 ;;
+        --) shift; break ;;
+        -*) echo "opțiune necunoscută: $1  (încearcă: caut -h)" >&2; exit 1 ;;
+        *)  break ;;
+    esac
+done
+
+Q="$*"
+if [ -z "$Q" ]; then
+    echo "Folosire: caut [-n N] [-u|-t|-l|-p] [-d] interogare" >&2
+    echo "Exemplu:  caut cine e primarul Sibiului" >&2
+    exit 1
+fi
+
+# verificări rapide, cu mesaje utile în loc de erori crude
+if [ ! -f "$API_DIR/web_search.php" ]; then
+    echo "Nu găsesc $API_DIR/web_search.php" >&2
+    exit 1
+fi
+if ! curl -s -o /dev/null --max-time 4 http://127.0.0.1:4444/status; then
+    echo "AVERTISMENT: geckodriver nu răspunde pe 127.0.0.1:4444" >&2
+    echo "             systemctl start geckodriver" >&2
+    echo "             (continui oricum — Wikidata merge și fără browser)" >&2
+    echo >&2
+fi
+
+# ── modul prompt: ce ar primi modelul ────────────────────────────────────────
+if [ "$MOD" = prompt ]; then
+    exec php "$GECKO_DIR/cauta.php" "$Q" $DEBUG
+fi
+
+# ── restul: prin web_search.php ──────────────────────────────────────────────
+JSON=$(php "$API_DIR/web_search.php" "$Q" "$N" $DEBUG 2>&2)
+
+if [ -z "$JSON" ]; then
+    echo "nimic (web_search.php n-a întors nimic)" >&2
+    exit 1
+fi
+
+NR=$(echo "$JSON" | jq -r '.results | length' 2>/dev/null)
+if [ -z "$NR" ] || [ "$NR" = "null" ]; then
+    echo "răspuns care nu e JSON valid:" >&2
+    echo "$JSON" | head -c 400 >&2
+    exit 1
+fi
+if [ "$NR" -eq 0 ]; then
+    echo "Niciun rezultat pentru: $Q" >&2
+    exit 2
+fi
+
+LATIME=$(tput cols 2>/dev/null || echo 100)
+[ "$LATIME" -gt 110 ] && LATIME=110
+
+# Formatarea se face in PHP, nu in jq: taierea la finalul propozitiei cere
+# logica pe care jq o exprima greu si prost.
+formateaza() {
+    local stil="$1" lim="$2" lat="$3"
+    php -r '
+$j = json_decode(stream_get_contents(STDIN), true);
+$stil = $argv[1]; $lim = (int)$argv[2];
+
+/**
+ * Taie textul la finalul ultimei PROPOZITII intregi care intra in limita.
+ * Daca nu gaseste niciun final de propozitie rezonabil, taie la ultimul
+ * cuvant complet si pune "…" — ca sa nu rupem un cuvant pe jumatate
+ * ("cu un quan …").
+ */
+function taie(string $t, int $lim): string {
+    $t = trim(preg_replace("/\s+/u", " ", $t));
+    if ($lim <= 0 || mb_strlen($t) <= $lim) return $t;
+
+    $bucata = mb_substr($t, 0, $lim);
+
+    // cel mai tarziu final de propozitie din bucata
+    $poz = -1;
+    foreach ([". ", "! ", "? ", ".\n"] as $semn) {
+        $p = mb_strrpos($bucata, $semn);
+        if ($p !== false && $p > $poz) $poz = $p;
+    }
+    // acceptam doar daca nu ne lasa cu prea putin text
+    if ($poz > $lim * 0.35) {
+        return mb_substr($bucata, 0, $poz + 1);
+    }
+    // altfel: ultimul cuvant complet
+    $sp = mb_strrpos($bucata, " ");
+    if ($sp !== false && $sp > $lim * 0.3) $bucata = mb_substr($bucata, 0, $sp);
+    return rtrim($bucata, " ,;:-") . " …";
+}
+
+$C = "\033[1;36m"; $D = "\033[2m"; $R = "\033[0m";
+foreach (($j["results"] ?? []) as $i => $r) {
+    $titlu = $r["title"] ?? "";
+    $url   = $r["url"] ?? "";
+    $text  = taie((string)($r["snippet"] ?? ""), $lim);
+    if ($stil === "lung") {
+        echo "\n{$C}=== {$titlu} ==={$R}\n{$D}{$url}{$R}\n\n{$text}\n";
+    } else {
+        echo "\n{$C}" . ($i + 1) . ". {$titlu}{$R}\n{$D}   {$url}{$R}\n\n{$text}\n";
+    }
+}
+' "$stil" "$lim" | fold -s -w "$lat"
+}
+
+case "$MOD" in
+    urls)
+        echo "$JSON" | jq -r '.results[].url'
+        ;;
+    titluri)
+        echo "$JSON" | jq -r '.results[].title'
+        ;;
+    lung)
+        echo "$JSON" | formateaza lung 0 "$LATIME"
+        ;;
+    *)
+        echo "$JSON" | formateaza normal 400 "$LATIME"
+        ;;
+esac

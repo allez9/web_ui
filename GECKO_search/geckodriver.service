@@ -1,0 +1,24 @@
+[Unit]
+Description=geckodriver (WebDriver pentru Firefox)
+After=network.target
+
+[Service]
+Type=simple
+# Ruleaza ca root doar daca ai nevoie; mai bine un user dedicat.
+# Firefox headless NU atinge driverul vc4/display, deci nu are legatura
+# cu freeze-urile tale de la randare VNC.
+User=root
+ExecStart=/my/geckodriver/geckodriver --host 127.0.0.1 --port 4444 --log info
+Restart=on-failure
+RestartSec=5
+
+# Firefox headless ia ~300-500MB. Limita previne sa iti sufoce Ollama.
+MemoryMax=900M
+CPUWeight=40
+
+# Firefox are nevoie de un HOME scriibil pentru profilul temporar
+Environment=HOME=/root
+Environment=MOZ_HEADLESS=1
+
+[Install]
+WantedBy=multi-user.target
