@@ -389,6 +389,44 @@ function model_search_query(array $messages, string $question): string {
     return $q;
 }
 
+// ── Filtru de relevanta ───────────────────────────────
+// Un rezultat trece daca titlul + textul lui contin cel putin 60% din cuvintele
+// importante ale cautarii. Comparam primele 4 litere, fara diacritice, ca
+// "neural / neuronale / neurale" sau "retea / retele" sa se potriveasca.
+function cuvinte_cheie_rel(string $s): array {
+    $s = strtolower(strtr($s, ['ă'=>'a','â'=>'a','î'=>'i','ș'=>'s','ş'=>'s','ț'=>'t','ţ'=>'t',
+                              'Ă'=>'a','Â'=>'a','Î'=>'i','Ș'=>'s','Ş'=>'s','Ț'=>'t','Ţ'=>'t']));
+    preg_match_all('/[a-z0-9]+/', $s, $m);
+    static $stop = ['pentru','despre','care','este','sunt','cum','ce','din','the','and','what','how',
+                    'with','from','that','this','does','work','works','azi','acum','actual','today',
+                    'latest','current','2024','2025','2026','2027'];
+    $out = [];
+    foreach ($m[0] as $w) {
+        if (in_array($w, $stop, true)) continue;
+        if (strlen($w) < 4 && !ctype_digit($w)) continue;
+        $out[substr($w, 0, 4)] = true;
+    }
+    return array_keys($out);
+}
+
+function filtreaza_relevante(array $results, string $q): array {
+    $chei = cuvinte_cheie_rel($q);
+    if (count($chei) < 2) return $results;            // prea putin ca sa judecam
+    $nevoie = (int)ceil(count($chei) * 0.6);
+    $bune = [];
+    foreach ($results as $r) {
+        $titlu = (string)($r['title'] ?? '');
+        if (str_starts_with($titlu, 'FAPT STRUCTURAT') || str_starts_with((string)($r['url'] ?? ''), 'local://')) {
+            $bune[] = $r; continue;                    // date sigure: raman mereu
+        }
+        $text = array_flip(cuvinte_cheie_rel($titlu . ' ' . ($r['snippet'] ?? '')));
+        $gasite = 0;
+        foreach ($chei as $c) if (isset($text[$c])) $gasite++;
+        if ($gasite >= $nevoie) $bune[] = $r;
+    }
+    return $bune;
+}
+
 // ── Web search ────────────────────────────────────────
 function do_web_search(string $question, int $n = 4, string $model_q = ''): array {
     // Interpretorul e PHP acum: cautarea trece prin web_search.php (Firefox
@@ -419,6 +457,10 @@ function do_web_search(string $question, int $n = 4, string $model_q = ''): arra
             if ($results) $q = $q_simple;
         }
     }
+
+    // Aruncam rezultatele care nu sunt despre subiect (ex. "retele neuronale"
+    // -> pagini despre "Retele Electrice"): modelele mici le folosesc oricum.
+    $results = filtreaza_relevante($results, $q);
 
     return ['query' => $q, 'results' => $results];
 }
