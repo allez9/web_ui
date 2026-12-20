@@ -732,7 +732,10 @@ function browser_citeste(string $url): ?string {
 
 /** Caută pe DuckDuckGo folosind Firefox real. */
 function caut_cu_browser(string $q, int $limita = 5): array {
-    $url = 'https://html.duckduckgo.com/html/?' . http_build_query(['q' => $q, 'kl' => 'ro-ro']);
+    // Regiunea vine din web_search.php: 'ro-ro' pentru subiecte romanesti,
+    // 'wt-wt' (fara regiune) pentru restul — acolo sunt cele mai multe informatii.
+    $kl  = $GLOBALS['DDG_REGIUNE'] ?? 'ro-ro';
+    $url = 'https://html.duckduckgo.com/html/?' . http_build_query(['q' => $q, 'kl' => $kl]);
     dbg("browser: caut \"{$q}\"");
 
     $html = browser_citeste($url);
