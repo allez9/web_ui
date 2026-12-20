@@ -269,6 +269,7 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
 #messages {
   flex: 1; min-height: 0;
   overflow-y: auto;
+  overflow-anchor: none;   /* Firefox/Chrome nu mai muta singure pagina */
   padding: 16px max(16px, env(safe-area-inset-left, 0px));
   display: flex; flex-direction: column; gap: 16px;
 }
@@ -1216,7 +1217,7 @@ function renderMessages(keepScroll = false) {
   renderPending(chat);
   $chatTitle.textContent = chat.title;
   countTokens(chat);
-  if (keepScroll && !followBottom) { $messages.scrollTop = prevTop; updateScrollBtn(); }
+  if (keepScroll) { $messages.scrollTop = prevTop; updateScrollBtn(); }
   else scrollBottom(true);
 }
 
@@ -1543,7 +1544,7 @@ async function sendMessage() {
           fullText += json.message.content;
           streamContent.innerHTML = mdToHtml(fullText) + '<span class="cursor-end">▋</span>';
         }
-        scrollBottom();
+        updateScrollBtn();   // nu mutam pagina cat scrie modelul
       }
     }
 
@@ -1582,7 +1583,7 @@ async function sendMessage() {
   await saveChat(chat);   // salveaza complet dupa fiecare raspuns
   countTokens(chat);
   stopStreaming();
-  scrollBottom();
+  updateScrollBtn();
 }
 
 async function regenLast() {
