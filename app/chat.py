@@ -61,9 +61,6 @@ def _needs_search(text: str) -> bool:
         return False
     if re.search(r"\bce\s+(parere|crezi|zici|spui)\b|\bcum\s+ti\s+se\s+pare\b", t):
         return False
-    # Intrebari despre model insusi (nu despre lume) — nu caut pe net
-    if re.search(r"\b(ce|cum)\s+(ai|iti|te)\b|\b(stii\s+tu|tu\s+stii)\b|\bce\s+ai\s+mai\s+(facut|zis)\b", t):
-        return False
     # data/ora: le stie modelul din context
     if re.search(r"\b(ce|in\s+ce)\s+(zi|data|an|luna|ora)\b|\bcat\s+e\s+ceasul\b|\bce\s+data\s+e\b|\bwhat\s+(day|date|time)\b", t):
         return False
