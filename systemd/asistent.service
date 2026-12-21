@@ -1,0 +1,18 @@
+[Unit]
+Description=Asistent AI (FastAPI)
+After=network.target geckodriver.service
+Wants=geckodriver.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/var/www/html/web-ui
+Environment="PATH=/var/www/html/web-ui/.venv/bin:/usr/bin:/bin"
+Environment="ASISTENT_BASE=/mnt/rec/asistent"
+Environment="TZ=Europe/Bucharest"
+ExecStart=/var/www/html/web-ui/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

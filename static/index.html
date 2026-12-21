@@ -867,9 +867,9 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
 
 <script>
 // ── State ────────────────────────────────────────────
-const OLLAMA_API  = 'api/ollama.php';
-const CHAT_API    = 'api/chat.php';
-const CHATS_API   = 'api/chats.php';
+const OLLAMA_API  = 'api/models';
+const CHAT_API    = 'api/chat';
+const CHATS_API   = 'api/chats';
 
 let chats = [];              // lista scurta [{id,title,created,updated}] fara mesaje
 let currentChatId   = null;
@@ -1087,7 +1087,7 @@ try { if (localStorage.getItem('ai_rag') === '1') $ragToggle.click(); } catch {}
 // ── Ollama status ────────────────────────────────────
 async function checkOllama() {
   try {
-    const r = await fetch(OLLAMA_API + '?action=ping');
+    const r = await fetch('api/status');
     if (r.ok) {
       $statusDot.className = 'ok';
       $statusTxt.textContent = 'Ollama activ';
@@ -1100,7 +1100,7 @@ async function checkOllama() {
 
 async function loadModels() {
   try {
-    const r = await fetch(OLLAMA_API + '?action=models');
+    const r = await fetch(OLLAMA_API);
     const data = await r.json();
     const models = data.models || [];
     $modelSel.innerHTML = '';
@@ -1425,7 +1425,7 @@ $input.addEventListener('keydown', e => {
 });
 $sendBtn.onclick = () => {
   if (isStreaming) {
-    if (currentGenId) fetch(CHAT_API + '?stop=' + encodeURIComponent(currentGenId)).catch(() => {});
+    if (currentGenId) fetch(CHAT_API + '/stop?gen_id=' + encodeURIComponent(currentGenId)).catch(() => {});
     abortCtrl?.abort(); stopStreaming();
   }
   else sendMessage();
@@ -1683,10 +1683,10 @@ function mdToHtml(md) {
     this.disabled = true;
     setStatus(st, 'loading', '⏳ Se salvează și indexează...');
     try {
-      const r = await fetch('api/rag_add.php', {
+      const r = await fetch('api/files/text', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'text', content, title: title || undefined })
+        body: JSON.stringify({ name: (title || ('nota_'+Date.now())) + '.txt', content })
       });
       const d = await r.json();
       if (d.ok) {
@@ -1710,11 +1710,8 @@ function mdToHtml(md) {
     this.disabled = true;
     setStatus(st, 'loading', '⏳ Se descarcă pagina...');
     try {
-      const r = await fetch('api/rag_add.php', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: 'url', url })
-      });
+      // URL fetch nu mai e in backend-ul Python; pentru moment, rugam utilizatorul sa copieze textul
+      const r = { ok: false, json: async() => ({error: 'Fetch URL in RAG nu e disponibil in varianta Python (deocamdata). Copiaza manual textul in tabul Text.'}) };
       const d = await r.json();
       if (d.ok) {
         const title = d.title ? ` „${d.title}"` : '';
