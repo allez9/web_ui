@@ -10,8 +10,24 @@ from . import backend_llm, chat as chat_mod, chats, config, files, rag, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Porneste bot-ul Telegram in background daca e configurat
+    import asyncio, logging
+    log = logging.getLogger("uvicorn.error")
+    bot_task = None
+    if config.TG_BOT_TOKEN:
+        from . import telegram_bot
+        log.info("Pornesc bot-ul Telegram (user permis: %s)", config.TG_ALLOWED_USER)
+        bot_task = asyncio.create_task(telegram_bot.main())
+    else:
+        log.info("TG_BOT_TOKEN nu e setat — bot-ul Telegram nu porneste")
+
     yield
-    # la oprire: inchidem browserul partajat (geckodriver)
+
+    # La oprire: anulez bot-ul si inchid browserul
+    if bot_task:
+        bot_task.cancel()
+        try: await bot_task
+        except Exception: pass
     try:
         await search.close_browser()
     except Exception:
