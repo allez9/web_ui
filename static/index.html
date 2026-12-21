@@ -729,6 +729,7 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
     </div>
     <div class="dm-tabs">
       <button class="dm-tab active" data-pane="text">✍️ Text</button>
+      <button class="dm-tab"        data-pane="file">📁 Fișier local</button>
       <button class="dm-tab"        data-pane="url">🌐 URL / Adresă locală</button>
     </div>
     <div class="dm-body">
@@ -740,6 +741,14 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
         <textarea class="dm-textarea" id="dm-content" placeholder="Lipește orice text, notițe, instrucțiuni..."></textarea>
         <div class="dm-status" id="dm-text-status"></div>
         <button class="dm-btn" id="dm-text-save">Adaugă în RAG</button>
+      </div>
+      <!-- Pane Fișier local -->
+      <div class="dm-pane" id="dm-pane-file">
+        <div class="dm-label">Alege fișier (.txt, .md, .pdf)</div>
+        <input class="dm-input" id="dm-file" type="file" accept=".txt,.md,.pdf">
+        <div style="font-size:11px;color:var(--fg-3)">Fișierul se încarcă în folderul docs/ al asistentului și se re-indexează.</div>
+        <div class="dm-status" id="dm-file-status"></div>
+        <button class="dm-btn" id="dm-file-upload">Încarcă</button>
       </div>
       <!-- Pane URL -->
       <div class="dm-pane" id="dm-pane-url">
@@ -1702,6 +1711,31 @@ function mdToHtml(md) {
     this.disabled = false;
   };
 
+  document.getElementById('dm-file-upload').onclick = async function() {
+    const input = document.getElementById('dm-file');
+    const st    = document.getElementById('dm-file-status');
+    if (!input.files || input.files.length === 0) { setStatus(st, 'err', '⚠ Alege un fișier'); return; }
+    const f = input.files[0];
+
+    this.disabled = true;
+    setStatus(st, 'loading', `⏳ Se încarcă ${f.name}...`);
+    try {
+      const fd = new FormData();
+      fd.append('file', f);
+      const r = await fetch('api/files/upload', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (d.ok) {
+        setStatus(st, 'ok', `✓ Încărcat ${d.name}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
+        input.value = '';
+      } else {
+        setStatus(st, 'err', '⚠ ' + (d.error || 'Eroare la încărcare'));
+      }
+    } catch(e) {
+      setStatus(st, 'err', '⚠ Eroare de rețea: ' + e.message);
+    }
+    this.disabled = false;
+  };
+
   document.getElementById('dm-url-fetch').onclick = async function() {
     const url = document.getElementById('dm-url').value.trim();
     const st  = document.getElementById('dm-url-status');
@@ -1710,8 +1744,11 @@ function mdToHtml(md) {
     this.disabled = true;
     setStatus(st, 'loading', '⏳ Se descarcă pagina...');
     try {
-      // URL fetch nu mai e in backend-ul Python; pentru moment, rugam utilizatorul sa copieze textul
-      const r = { ok: false, json: async() => ({error: 'Fetch URL in RAG nu e disponibil in varianta Python (deocamdata). Copiaza manual textul in tabul Text.'}) };
+      const r = await fetch('api/files/url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url })
+      });
       const d = await r.json();
       if (d.ok) {
         const title = d.title ? ` „${d.title}"` : '';

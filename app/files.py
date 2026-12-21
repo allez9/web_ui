@@ -2,10 +2,52 @@
 from __future__ import annotations
 import re
 from pathlib import Path
+import httpx
+from bs4 import BeautifulSoup
+from urllib.parse import urlparse
 from . import config
 
 
 ALLOWED_EXT = {".txt", ".md", ".pdf"}
+
+
+async def fetch_url(url: str) -> dict:
+    """Descarca o pagina web, extrage textul, o salveaza ca .txt in DOCS_DIR."""
+    if not url.startswith(("http://", "https://")):
+        url = "http://" + url
+    try:
+        async with httpx.AsyncClient(timeout=20, follow_redirects=True,
+                                     headers={"User-Agent": "Mozilla/5.0 (compatible; Asistent-RAG/1.0)"}) as c:
+            r = await c.get(url)
+            if r.status_code != 200:
+                return {"ok": False, "error": f"HTTP {r.status_code}"}
+            html = r.text
+    except Exception as e:
+        return {"ok": False, "error": f"Nu pot descarca: {e}"}
+
+    try:
+        soup = BeautifulSoup(html, "html.parser")
+    except Exception as e:
+        return {"ok": False, "error": f"HTML invalid: {e}"}
+
+    for t in soup(["script", "style", "nav", "footer", "head", "noscript", "svg", "iframe"]):
+        t.decompose()
+    title = (soup.title.string.strip() if soup.title and soup.title.string else "") or urlparse(url).netloc
+    text = soup.get_text("\n", strip=True)
+    if len(text) < 80:
+        return {"ok": False, "error": "Pagina nu are text util"}
+
+    # Nume de fisier din host + cale
+    parsed = urlparse(url)
+    base = (parsed.netloc + parsed.path).strip("/") or "pagina"
+    safe = _safe_name(base)[:80] or "pagina"
+    if not safe.endswith(".txt"):
+        safe += ".txt"
+
+    dest = config.DOCS_DIR / safe
+    full = f"# {title}\nSursa: {url}\n\n{text}"
+    dest.write_text(full, encoding="utf-8")
+    return {"ok": True, "name": safe, "title": title, "size": dest.stat().st_size}
 
 
 def _safe_name(name: str) -> str:

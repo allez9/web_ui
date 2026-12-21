@@ -123,6 +123,21 @@ async def api_files_upload(file: UploadFile = File(...)):
     return res
 
 
+@app.post("/api/files/url")
+async def api_files_url(req: Request):
+    """Descarca o pagina web si o adauga la docs/ + reindexeaza."""
+    body = await req.json()
+    url = (body.get("url") or "").strip()
+    if not url:
+        return JSONResponse({"ok": False, "error": "URL gol"}, status_code=400)
+    res = await files.fetch_url(url)
+    if not res.get("ok"):
+        return JSONResponse(res, status_code=400)
+    idx = await rag.reindex()
+    res["chunks"] = idx.get("chunks", 0)
+    return res
+
+
 @app.post("/api/files/text")
 async def api_files_text(req: Request):
     body = await req.json()
