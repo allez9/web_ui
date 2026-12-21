@@ -8,10 +8,7 @@ Type=simple
 User=root
 WorkingDirectory=/var/www/html/web-ui
 Environment="PATH=/my/opt/asistent_pyenv/bin:/usr/bin:/bin"
-Environment="ASISTENT_BASE=/mnt/rec/asistent"
-Environment="TZ=Europe/Bucharest"
-# Pune aici tokenul de la @BotFather si id-ul tau Telegram
-EnvironmentFile=/etc/asistent-bot.env
+EnvironmentFile=/etc/asistent.env
 ExecStart=/my/opt/asistent_pyenv/bin/python -m app.telegram_bot
 Restart=on-failure
 RestartSec=5
