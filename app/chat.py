@@ -113,7 +113,6 @@ async def _model_query(model: str, messages: list[dict], question: str, options:
         "- Pastreaza exact numele proprii, cifrele si termenii tehnici.\n"
         "- Scoate cuvintele de conversatie (bro, stii, poti sa-mi spui, te rog).\n"
         "- Daca intrebarea continua conversatia, completeaz-o din context.\n"
-        "- NU adauga anul curent sau 'azi' decat daca utilizatorul il cere explicit.\n"
         "- LIMBA: scrie interogarea in ENGLEZA, pentru ca acolo sunt cele mai multe informatii.\n"
         "- Scrie in ROMANA doar daca subiectul e despre Romania: politica, stiri locale, "
         "orase si institutii din Romania, preturi sau legi din Romania, vremea in Romania.\n"
