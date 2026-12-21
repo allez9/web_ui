@@ -63,7 +63,7 @@ $query = $args[0] ?? '';
 $n     = isset($args[1]) ? max(1, min(10, (int)$args[1])) : 5;
 $GLOBALS['DDG_REGIUNE'] = in_array($args[2] ?? '', ['ro-ro', 'wt-wt'], true) ? $args[2] : 'ro-ro';
 $interogare_gata = isset($args[2]);          // vine de la model: nu o mai "curatam"
-// Data, vremea si functiile publice se recunosc dupa intrebarea in romana,
+// Functiile publice (Wikidata) se recunosc dupa intrebarea in romana,
 // nu dupa interogarea (eventual in engleza) scrisa de model.
 $intrebare = trim($args[3] ?? '') !== '' ? $args[3] : $query;
 
@@ -72,128 +72,9 @@ if (trim($query) === '') {
     exit(0);
 }
 
-// --------------------------------------------------- data si ora: ceasul local
-// Internetul e o sursa PROASTA pentru "ce zi e azi": paginile sunt cachetate,
-// serverele sunt in alte fusuri, iar un rezultat vechi de o zi contrazice
-// explicit realitatea. Pi-ul are ceas — il folosim pe el, si nu mai cautam.
-
-const ZILE_RO = ['duminica'=>'duminică','monday'=>'luni','tuesday'=>'marți',
-    'wednesday'=>'miercuri','thursday'=>'joi','friday'=>'vineri',
-    'saturday'=>'sâmbătă','sunday'=>'duminică'];
-
-const LUNI_RO = ['january'=>'ianuarie','february'=>'februarie','march'=>'martie',
-    'april'=>'aprilie','may'=>'mai','june'=>'iunie','july'=>'iulie',
-    'august'=>'august','september'=>'septembrie','october'=>'octombrie',
-    'november'=>'noiembrie','december'=>'decembrie'];
-
-const CUVINTE_DATA = ['ce zi','ce data','ce dată','in ce zi','în ce zi','data de azi',
-    'data curenta','data curentă','ce an','in ce an','în ce an','ce luna','ce lună',
-    'cat e ceasul','cât e ceasul','ce ora','ce oră','cate ore','azi e','astazi e',
-    'astăzi e','ziua de azi','today','what day','what date'];
-
-function e_intrebare_de_data(string $q): bool {
-    $jos = diacritice_jos($q);
-    foreach (CUVINTE_DATA as $c) {
-        if (str_contains($jos, diacritice_jos($c))) return true;
-    }
-    return false;
-}
-
-function data_locala(): array {
-    // Explicit, ca sa nu depindem de php.ini: daca fusul nu e setat, PHP ia UTC
-    // si ora ar fi greşita cu 2-3 ore.
-    date_default_timezone_set('Europe/Bucharest');
-
-    $zi   = ZILE_RO[strtolower(date('l'))] ?? date('l');
-    $luna = LUNI_RO[strtolower(date('F'))] ?? date('F');
-    $text = sprintf('Astăzi este %s, %d %s %s. Ora locală: %s (fus %s).',
-        $zi, (int)date('j'), $luna, date('Y'), date('H:i'), date('T'));
-
-    return [
-        'title'   => 'FAPT STRUCTURAT - data si ora de pe acest calculator',
-        'snippet' => $text . ' Sursa este ceasul sistemului, nu o pagina web. '
-                   . 'Daca vreun rezultat de pe internet spune alta data, '
-                   . 'acela e cachetat sau din alt fus — aceasta linie are dreptate. '
-                   . 'Format ISO: ' . date('Y-m-d') . '.',
-        'url'     => 'local://ceas-sistem',
-    ];
-}
-
-// --------------------------------------------------- scurtătura pentru vreme
-// Păstrată din ddg_search.py: pentru întrebări de meteo, un fetch direct pe
-// vremea.net e mai rapid decât o căutare. Funcționează pentru orașele care
-// sunt și capitale de județ (Sibiu, Cluj, Brașov...). Pentru restul, cade
-// în căutarea normală de mai jos.
-
-const CUVINTE_VREME = ['vreme','vremea','meteo','temperatura','ploua','plouă',
-                       'ninge','forecast','weather','grade','celsius','prognoza','prognoză'];
-
-const ORASE = ['sibiu','cluj','bucuresti','timisoara','iasi','brasov','oradea',
-               'constanta','galati','craiova','pitesti','bacau','arad','deva',
-               'suceava','ploiesti','targoviste','slatina','focsani','buzau'];
-
-function extrage_oras(string $q): ?string {
-    $jos = diacritice_jos($q);
-    foreach (ORASE as $o) {
-        if (str_contains($jos, $o)) return $o;
-    }
-    if (preg_match('/\b(?:la|in|din|pentru)\s+([a-z-]{3,20})/u', $jos, $m)) {
-        return $m[1];
-    }
-    return null;
-}
-
-function vremea_directa(string $oras): ?array {
-    $slug = ucfirst($oras);
-    $url = "https://www.vremea.net/Vremea-in-{$slug}-judetul-{$slug}/prognoza-meteo-pe-7-zile";
-
-    $html = ia_pagina_oricum($url);     // cURL, apoi Firefox dacă e nevoie
-    if ($html === null) return null;
-
-    $fragment = '';
-    if (preg_match('/(\d{1,2})\s*°\s*C/u', $html, $m)) {
-        $fragment .= "Temperatura: {$m[1]}°C. ";
-    }
-    if (preg_match('/<meta\s+name=["\']description["\']\s+content=["\']([^"\']{20,250})["\']/i', $html, $m)) {
-        $fragment .= html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
-    }
-    if (trim($fragment) === '') {
-        $text = html_in_text($html);
-        if (mb_strlen($text) < 80) return null;
-        $fragment = mb_substr($text, 0, 400);
-    }
-    return ['title' => "Vremea în {$slug} - vremea.net", 'snippet' => trim($fragment), 'url' => $url];
-}
-
 // --------------------------------------------------- căutare
 
 $rezultate = [];
-
-// Intrebare despre data/ora => raspundem din ceasul local si NU mai cautam.
-// O cautare aici ar aduce doar pagini cachetate care contrazic ceasul.
-if (e_intrebare_de_data($intrebare)) {
-    dbg('intrebare despre data/ora — raspund din ceasul local, fara cautare');
-    echo json_encode(
-        ['results' => [data_locala()], 'query' => $query],
-        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
-    ), "\n";
-    exit(0);
-}
-
-$jos = diacritice_jos($intrebare . ' ' . $query);
-$e_vreme = false;
-foreach (CUVINTE_VREME as $c) {
-    if (str_contains($jos, diacritice_jos($c))) { $e_vreme = true; break; }
-}
-
-if ($e_vreme) {
-    $oras = extrage_oras($intrebare) ?? extrage_oras($query);
-    if ($oras !== null) {
-        dbg("vreme detectata, oras=\"{$oras}\"");
-        $v = vremea_directa($oras);
-        if ($v !== null) $rezultate[] = $v;
-    }
-}
 
 // FAPT STRUCTURAT pentru funcții publice (primar, președinte, premier...).
 // Pagini web despre funcții publice sunt nesigure: liste istorice, articole
@@ -226,7 +107,7 @@ if ($fn !== null) {
     }
 }
 
-// căutarea generală, pentru orice altceva (și ca completare la vreme)
+// căutarea generală, pentru orice altceva
 if (count($rezultate) < $n) {
     $q = $interogare_gata ? trim($query) : extrage_cuvinte_cheie($query);
     dbg("caut: \"{$q}\"");

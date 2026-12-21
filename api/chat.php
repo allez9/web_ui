@@ -123,6 +123,20 @@ if (!$in || empty($in['model']) || empty($in['messages'])) {
 }
 
 $messages  = $in['messages'];
+
+// Data si ora curente, din ceasul Pi-ului, intra in contextul modelului la
+// fiecare mesaj. Modelul o scrie singur in romana, fara traduceri in cod.
+// Se lipeste de primul mesaj system (daca exista), ca sa nu avem doua
+// mesaje system — unele template-uri llama.cpp nu le accepta.
+date_default_timezone_set('Europe/Bucharest');
+$acum = 'Data si ora curente (ceasul acestui calculator, Europe/Bucharest): '
+      . date('l, Y-m-d, H:i') . '. Foloseste-le cand te intreaba de data, zi sau ora; '
+      . 'raspunde in romana.';
+if (($messages[0]['role'] ?? '') === 'system') {
+    $messages[0]['content'] = rtrim((string)$messages[0]['content']) . "\n\n" . $acum;
+} else {
+    array_unshift($messages, ['role' => 'system', 'content' => $acum]);
+}
 $last      = end($messages);
 $question  = ($last['role'] ?? '') === 'user' ? trim($last['content']) : '';
 $search_n  = max(1, min(20, intval($in['search_n'] ?? 4)));  // numar surse, default 4
@@ -221,6 +235,9 @@ function needs_search(string $text): bool {
     }
     // Cererile de opinie nu se rezolva pe internet, indiferent de lungime.
     if (preg_match('/\bce\s+(parere|crezi|zici|spui)\b|\bcum\s+ti\s+se\s+pare\b/', $t)) return false;
+
+    // Data si ora le stie modelul din context (ceasul Pi-ului): nu cautam.
+    if (preg_match('/\b(ce|in\s+ce)\s+(zi|data|an|luna|ora)\b|\bcat\s+e\s+ceasul\b|\bce\s+data\s+e\b|\bwhat\s+(day|date|time)\b/', $t)) return false;
 
     $triggers_time = [
         'azi','astazi','acum','maine','ieri','saptamana asta','luna asta','anul asta',
