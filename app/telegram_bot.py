@@ -24,9 +24,13 @@ log = logging.getLogger("tg-bot")
 
 router = Router()
 
+# Setarile bot-ului, incarcate la pornire din telegram-bot_data.json
+TG = {}
+
 
 def _allowed(user_id: int) -> bool:
-    return config.TG_ALLOWED_USER > 0 and user_id == config.TG_ALLOWED_USER
+    allowed = int(TG.get("user_id") or 0)
+    return allowed > 0 and user_id == allowed
 
 
 def _chat_id_for(user_id: int) -> str:
@@ -34,8 +38,9 @@ def _chat_id_for(user_id: int) -> str:
 
 
 async def _pick_model() -> str:
-    if config.TG_MODEL:
-        return config.TG_MODEL
+    m = TG.get("model") or ""
+    if m:
+        return m
     models = await backend_llm.list_models()
     if not models:
         return ""
@@ -67,7 +72,7 @@ async def h_start(m: Message):
     await m.answer(
         f"Salut! Sunt asistentul tau local pe Pi.\n"
         f"Model: `{model or 'niciunul'}`\n"
-        f"Web: {'ON' if config.TG_USE_SEARCH else 'OFF'} · RAG: {'ON' if config.TG_USE_RAG else 'OFF'}\n\n"
+        f"Web: {'ON' if TG.get('use_search', True) else 'OFF'} · RAG: {'ON' if TG.get('use_rag', False) else 'OFF'}\n\n"
         f"Comenzi:\n/new — porneste o conversatie noua\n/status — info"
     )
 
@@ -168,8 +173,10 @@ async def h_message(m: Message):
     try:
         async for chunk in chat_mod.run_chat(
             model=model, messages=msgs, options={},
-            use_search=config.TG_USE_SEARCH, use_rag=config.TG_USE_RAG,
-            search_n=config.TG_SEARCH_N, chat_id=cid, gen_id=gen_id,
+            use_search=bool(TG.get("use_search", True)),
+            use_rag=bool(TG.get("use_rag", False)),
+            search_n=int(TG.get("search_n", 4)),
+            chat_id=cid, gen_id=gen_id,
         ):
             try:
                 for line in chunk.decode("utf-8", errors="replace").splitlines():
@@ -195,18 +202,24 @@ async def h_message(m: Message):
 
 
 async def main():
-    if not config.TG_BOT_TOKEN:
-        log.error("TG_BOT_TOKEN lipseste din env. Setati-l si reporniti.")
+    global TG
+    TG = config.load_tg_config()
+    token = TG.get("token", "")
+    if not token:
+        log.error(
+            "Lipseste tokenul in %s\n"
+            "Creeaza fisierul cu continut:\n"
+            '{"token": "123:ABC...", "user_id": 0, "model": "gemma3:4b_detalii"}',
+            config.TG_CONFIG_FILE)
         return
-    if config.TG_ALLOWED_USER == 0:
-        log.warning("TG_ALLOWED_USER=0: bot-ul va refuza pe TOATA lumea. "
-                    "Scrie /start pe Telegram si pune id-ul afisat in TG_ALLOWED_USER.")
+    if int(TG.get("user_id") or 0) == 0:
+        log.warning("user_id=0: bot-ul refuza pe toata lumea. Scrie /start pe Telegram, "
+                    "pune id-ul afisat in %s si reporneste.", config.TG_CONFIG_FILE)
 
-    bot = Bot(token=config.TG_BOT_TOKEN,
-              default=DefaultBotProperties(parse_mode=None))
+    bot = Bot(token=token, default=DefaultBotProperties(parse_mode=None))
     dp = Dispatcher()
     dp.include_router(router)
-    log.info("Bot pornit. User permis: %d", config.TG_ALLOWED_USER)
+    log.info("Bot pornit. User permis: %s", TG.get("user_id"))
     try:
         await dp.start_polling(bot)
     finally:

@@ -10,16 +10,17 @@ from . import backend_llm, chat as chat_mod, chats, config, files, rag, search
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Porneste bot-ul Telegram in background daca e configurat
+    # Porneste bot-ul Telegram in background daca are token in telegram-bot_data.json
     import asyncio, logging
     log = logging.getLogger("uvicorn.error")
     bot_task = None
-    if config.TG_BOT_TOKEN:
+    tg_cfg = config.load_tg_config()
+    if tg_cfg.get("token"):
         from . import telegram_bot
-        log.info("Pornesc bot-ul Telegram (user permis: %s)", config.TG_ALLOWED_USER)
+        log.info("Pornesc bot-ul Telegram (config: %s)", config.TG_CONFIG_FILE)
         bot_task = asyncio.create_task(telegram_bot.main())
     else:
-        log.info("TG_BOT_TOKEN nu e setat — bot-ul Telegram nu porneste")
+        log.info("Fara token Telegram in %s — bot-ul nu porneste", config.TG_CONFIG_FILE)
 
     yield
 
