@@ -533,6 +533,29 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
 #send-btn:hover { opacity: .88; }
 #send-btn:disabled { background: var(--fg-3); cursor: not-allowed; opacity: 1; }
 #send-btn.stop { background: #fc8181; }
+#attach-btn {
+  background: transparent; border: 1px solid var(--border); color: var(--fg-2);
+  width: 38px; height: 38px; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+#attach-btn:hover { color: var(--accent); border-color: var(--accent); }
+#attach-preview {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0;
+}
+.att-thumb {
+  position: relative; width: 56px; height: 56px; border-radius: 6px;
+  overflow: hidden; border: 1px solid var(--border); background: var(--bg-3);
+}
+.att-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.att-thumb button {
+  position: absolute; top: 2px; right: 2px; width: 18px; height: 18px;
+  border-radius: 50%; background: rgba(0,0,0,.7); color: #fff; border: none;
+  cursor: pointer; font-size: 11px; line-height: 1; padding: 0;
+}
+.msg-content img.msg-img {
+  max-width: 300px; max-height: 240px; border-radius: 6px;
+  margin: 4px 4px 4px 0; display: inline-block; cursor: zoom-in;
+}
 
 /* ── Params bar ─────────────────────────────────────── */
 #params-bar {
@@ -836,7 +859,14 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
     </div>
 
     <div id="input-area">
+      <div id="attach-preview" hidden></div>
       <div id="input-wrap">
+        <button id="attach-btn" title="Atașează imagini">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/>
+          </svg>
+        </button>
+        <input type="file" id="attach-input" accept="image/*" multiple hidden>
         <textarea id="user-input" rows="1" placeholder="Scrie... (Enter = trimite)"></textarea>
         <button id="send-btn" title="Trimite">
           <svg id="send-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
@@ -954,6 +984,44 @@ const $messages   = document.getElementById('messages');
 const $emptyState = document.getElementById('empty-state');
 const $input      = document.getElementById('user-input');
 const $sendBtn    = document.getElementById('send-btn');
+const $attachBtn   = document.getElementById('attach-btn');
+const $attachInput = document.getElementById('attach-input');
+const $attachPrev  = document.getElementById('attach-preview');
+
+// Imagini atasate la urmatorul mesaj (base64, fara header)
+let pendingImages = [];   // [{name, dataUrl, base64}]
+
+function renderAttachments() {
+  $attachPrev.innerHTML = '';
+  if (pendingImages.length === 0) { $attachPrev.hidden = true; return; }
+  $attachPrev.hidden = false;
+  pendingImages.forEach((img, i) => {
+    const div = document.createElement('div');
+    div.className = 'att-thumb';
+    div.title = img.name;
+    div.innerHTML = `<img src="${img.dataUrl}"><button data-i="${i}" title="Elimină">✕</button>`;
+    div.querySelector('button').onclick = () => {
+      pendingImages.splice(i, 1); renderAttachments();
+    };
+    $attachPrev.appendChild(div);
+  });
+}
+
+$attachBtn.onclick = () => $attachInput.click();
+$attachInput.onchange = async () => {
+  for (const f of $attachInput.files) {
+    if (!f.type.startsWith('image/')) continue;
+    const dataUrl = await new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(r.result); r.onerror = rej;
+      r.readAsDataURL(f);
+    });
+    const base64 = dataUrl.split(',', 2)[1] || '';
+    pendingImages.push({ name: f.name, dataUrl, base64 });
+  }
+  $attachInput.value = '';
+  renderAttachments();
+};
 const $sendIcon   = document.getElementById('send-icon');
 const $statusDot  = document.getElementById('status-dot');
 const $statusTxt  = document.getElementById('status-text');
@@ -1257,11 +1325,18 @@ function appendMsgEl(role, content, streaming = false, meta = {}) {
   // Fiecare raspuns pastreaza numele modelului care l-a scris (pentru comparatii)
   const roleLabel = role === 'user' ? 'Tu' : escHtml(meta.model || 'Asistent');
   const contentHtml = role === 'ai' ? mdToHtml(content) : escHtml(content).replace(/\n/g, '<br>');
+  // Imagini atasate (pentru mesajele user cu attach)
+  const imgs = Array.isArray(meta.images) ? meta.images : [];
+  const imgsHtml = imgs.map(src => {
+    // src e fie dataUrl, fie base64 brut — in al doilea caz adaugam header-ul
+    const url = src.startsWith('data:') ? src : ('data:image/*;base64,' + src);
+    return `<img class="msg-img" src="${url}" onclick="window.open(this.src)">`;
+  }).join('');
   wrap.innerHTML = `
     <div class="msg-avatar">${avatar === 'Tu' ? '👤' : '🤖'}</div>
     <div class="msg-body">
       <div class="msg-role">${roleLabel}</div>
-      <div class="msg-content ${streaming ? 'cursor' : ''}">${contentHtml}</div>
+      <div class="msg-content ${streaming ? 'cursor' : ''}">${imgsHtml}${contentHtml}</div>
       ${!streaming ? `<div class="msg-actions">
         <button class="msg-action-btn copy-btn">Copiază</button>
         ${role === 'ai' ? '<button class="msg-action-btn regen-btn">Regenerează</button>' : ''}
@@ -1447,7 +1522,7 @@ $input.addEventListener('input', () => {
 
 async function sendMessage() {
   const text = $input.value.trim();
-  if (!text || isStreaming) return;
+  if ((!text && pendingImages.length === 0) || isStreaming) return;
   const model = $modelSel.value;
   if (!model) { alert('Selectează un model!'); return; }
 
@@ -1465,7 +1540,14 @@ async function sendMessage() {
 
   $emptyState.hidden = true;
 
-  chat.messages.push({ role: 'user', content: text });
+  // Preia atasamentele pentru acest mesaj si goleste lista
+  const sentImages = pendingImages.map(i => i.base64);
+  const sentDataUrls = pendingImages.map(i => i.dataUrl);
+  pendingImages = []; renderAttachments();
+
+  const userMsg = { role: 'user', content: text };
+  if (sentImages.length) userMsg.images = sentImages;
+  chat.messages.push(userMsg);
   if (chat.messages.length === 1) {
     chat.title = text.slice(0, 42) + (text.length > 42 ? '…' : '');
     $chatTitle.textContent = chat.title;
@@ -1474,7 +1556,7 @@ async function sendMessage() {
     if (entry) entry.title = chat.title;
     renderHistory();
   }
-  appendMsgEl('user', text);
+  appendMsgEl('user', text, false, { images: sentDataUrls });
   scrollBottom(true);
   // Salvam IMEDIAT intrebarea: serverul scrie raspunsul in acelasi fisier,
   // chiar daca inchizi browserul in timp ce raspunde.
@@ -1486,7 +1568,11 @@ async function sendMessage() {
   const msgs = [];
   const sys = $sysInput.value.trim();
   if (sys) msgs.push({ role: 'system', content: sys });
-  chat.messages.forEach(m => msgs.push({ role: m.role === 'ai' ? 'assistant' : m.role, content: m.content }));
+  chat.messages.forEach(m => {
+    const out = { role: m.role === 'ai' ? 'assistant' : m.role, content: m.content };
+    if (Array.isArray(m.images) && m.images.length) out.images = m.images;
+    msgs.push(out);
+  });
 
   const streamWrap = appendMsgEl('ai', '', true, { model });
   const streamContent = streamWrap.querySelector('.msg-content');

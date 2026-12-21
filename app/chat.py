@@ -182,6 +182,12 @@ async def run_chat(
     # Ultima intrebare (pentru decizii)
     last_user = next((m for m in reversed(messages) if m.get("role") == "user"), None)
     question = (last_user or {}).get("content", "").strip()
+    # Daca mesajul are imagini atasate, nu cautam pe web — modelul primeste
+    # imaginile si raspunde direct (de obicei descriere/analiza vizuala).
+    has_images = bool((last_user or {}).get("images"))
+    if has_images:
+        use_search = False
+        use_rag    = False
 
     # Initializeaza slotul pending in conversatie
     def init_pending(c):
