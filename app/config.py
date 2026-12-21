@@ -29,3 +29,11 @@ PORT             = int(os.environ.get("PORT", "8000"))
 
 # ── Timezone ─────────────────────────────────────────
 TIMEZONE         = os.environ.get("TZ", "Europe/Bucharest")
+
+# ── Telegram bot (optional) ─────────────────────────
+TG_BOT_TOKEN     = os.environ.get("TG_BOT_TOKEN", "")
+TG_ALLOWED_USER  = int(os.environ.get("TG_ALLOWED_USER", "0"))  # id numeric Telegram
+TG_MODEL         = os.environ.get("TG_MODEL", "")  # gol => primul model disponibil
+TG_USE_SEARCH    = os.environ.get("TG_USE_SEARCH", "1") == "1"
+TG_USE_RAG       = os.environ.get("TG_USE_RAG", "0") == "1"
+TG_SEARCH_N      = int(os.environ.get("TG_SEARCH_N", "4"))
