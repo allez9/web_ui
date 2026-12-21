@@ -14,8 +14,8 @@ Utilizare:
 import os
 import sys
 
-DOCS_FOLDER = "/root/Desktop/asistent/docs"
-CHROMA_DB   = "/root/Desktop/asistent/chroma_db"
+DOCS_FOLDER = "/var/www/asistent/docs"
+CHROMA_DB   = "/var/www/asistent/chroma_db"
 EMBED_MODEL = "nomic-embed-text"
 OLLAMA_URL  = "http://localhost:11434"
 

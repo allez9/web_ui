@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 from html.parser import HTMLParser
 
 url         = sys.argv[1] if len(sys.argv) > 1 else ''
-docs_folder = sys.argv[2] if len(sys.argv) > 2 else '/root/Desktop/asistent/docs'
+docs_folder = sys.argv[2] if len(sys.argv) > 2 else '/var/www/asistent/docs'
 
 class HTMLTextExtractor(HTMLParser):
     SKIP_TAGS = {'script','style','nav','footer','head','noscript','svg','iframe'}

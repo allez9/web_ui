@@ -7,7 +7,7 @@ import sys
 import json
 import os
 
-CHROMA_DB   = "/root/Desktop/asistent/chroma_db"
+CHROMA_DB   = "/var/www/asistent/chroma_db"
 EMBED_MODEL = "nomic-embed-text"
 OLLAMA_URL  = "http://localhost:11434"
 

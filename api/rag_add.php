@@ -7,7 +7,7 @@
  */
 define('PYTHON_BIN',  '/my/opt/python/bin/python3');
 define('SCRIPTS_DIR', __DIR__);
-define('DOCS_FOLDER', '/root/Desktop/asistent/docs');
+define('DOCS_FOLDER', '/var/www/asistent/docs');
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -126,7 +126,8 @@ if ($type === 'url') {
     if (!$res || empty($res['ok'])) {
         echo json_encode([
             'ok'    => false,
-            'error' => ($res['error'] ?? 'Fetch esuat'),
+            // Eroarea reala a scriptului Python (ultimele randuri), nu doar "Fetch esuat"
+            'error' => ($res['error'] ?? ('Fetch esuat: ' . mb_substr(trim((string)$out), -400))),
             'raw'   => $out,
         ]);
         exit;
