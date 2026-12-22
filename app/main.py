@@ -24,11 +24,13 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # La oprire: anulez bot-ul si inchid browserul
+    # La oprire: anulez bot-ul si inchid browserul (cu timeout, ca sa nu blocheze)
     if bot_task:
         bot_task.cancel()
-        try: await bot_task
-        except Exception: pass
+        try:
+            await asyncio.wait_for(bot_task, timeout=3)
+        except (asyncio.CancelledError, asyncio.TimeoutError, Exception):
+            pass
     try:
         await search.close_browser()
     except Exception:

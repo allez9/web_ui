@@ -221,9 +221,16 @@ async def main():
     dp.include_router(router)
     log.info("Bot pornit. User permis: %s", TG.get("user_id"))
     try:
-        await dp.start_polling(bot)
+        await dp.start_polling(bot, handle_signals=False)
+    except asyncio.CancelledError:
+        log.info("Bot primit semnal de oprire, inchid...")
     finally:
-        await bot.session.close()
+        try:
+            await asyncio.wait_for(dp.stop_polling(), timeout=2)
+        except Exception: pass
+        try:
+            await asyncio.wait_for(bot.session.close(), timeout=2)
+        except Exception: pass
 
 
 if __name__ == "__main__":
