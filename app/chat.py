@@ -153,6 +153,7 @@ async def run_chat(
     # Marcheaza pending pe server, cu callback de flush pentru salvare
     captured_text = []
     captured_sources = []
+    captured_query = [""]   # ultima interogare folosita la cautare
     last_save = [0.0]
 
     async def save_pending():
@@ -219,6 +220,7 @@ async def run_chat(
         yield ndjson({"status": "search", "query": search_target, "count": 0})
         data = await search.web_search(search_target, n=search_n, original_question=question)
         results = data["results"]
+        captured_query[0] = data["query"]
         yield ndjson({"status": "search", "query": data["query"], "count": len(results)})
 
         sources = []
@@ -329,6 +331,7 @@ async def run_chat(
             yield ndjson({"status": "search_auto", "query": target})
             data = await search.web_search(target, n=search_n, original_question=question)
             results = data["results"]
+            captured_query[0] = data["query"]
             if results:
                 today = datetime.now(ZoneInfo(config.TIMEZONE)).strftime("%d.%m.%Y")
                 ctx = f'Rezultate web actuale pentru "{data["query"]}" ({today}):\n'
@@ -379,6 +382,8 @@ async def run_chat(
             c.pop("pending", None)
             msg = {"role": "ai", "content": final_text, "model": model,
                    "sources": captured_sources, "gen_id": gen_id}
+            if captured_query[0]:
+                msg["search_query"] = captured_query[0]
             replaced = False
             for i, m in enumerate(c.get("messages", [])):
                 if m.get("gen_id") == gen_id:

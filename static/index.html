@@ -383,6 +383,21 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
   font-weight: 600;
   flex-shrink: 0;
 }
+.msg-search-query {
+  font-size: 11px;
+  color: var(--fg-2);
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  background: var(--bg-3);
+  border-radius: 6px;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.msg-search-query::before { content: '🔍 Căutat: '; opacity: .7; }
+.msg-search-query i { font-style: normal; color: var(--accent); }
 /* Inline citation badges (domain chips next to text) */
 .cite-badge {
   display: inline-block;
@@ -1325,6 +1340,9 @@ function appendMsgEl(role, content, streaming = false, meta = {}) {
   // Fiecare raspuns pastreaza numele modelului care l-a scris (pentru comparatii)
   const roleLabel = role === 'user' ? 'Tu' : escHtml(meta.model || 'Asistent');
   const contentHtml = role === 'ai' ? mdToHtml(content) : escHtml(content).replace(/\n/g, '<br>');
+  // Interogarea de cautare folosita (daca a existat)
+  const searchQ = role === 'ai' && meta.search_query
+    ? `<div class="msg-search-query"><i>"${escHtml(meta.search_query)}"</i></div>` : '';
   // Imagini atasate (pentru mesajele user cu attach)
   const imgs = Array.isArray(meta.images) ? meta.images : [];
   const imgsHtml = imgs.map(src => {
@@ -1336,6 +1354,7 @@ function appendMsgEl(role, content, streaming = false, meta = {}) {
     <div class="msg-avatar">${avatar === 'Tu' ? '👤' : '🤖'}</div>
     <div class="msg-body">
       <div class="msg-role">${roleLabel}</div>
+      ${searchQ}
       <div class="msg-content ${streaming ? 'cursor' : ''}">${imgsHtml}${contentHtml}</div>
       ${!streaming ? `<div class="msg-actions">
         <button class="msg-action-btn copy-btn">Copiază</button>
@@ -1582,6 +1601,7 @@ async function sendMessage() {
   abortCtrl = new AbortController();
   let fullText = '';
   let streamSources = [];
+  let streamQuery = '';
 
   try {
     const opts = {
@@ -1626,8 +1646,10 @@ async function sendMessage() {
         } else if (json.status === 'query_gen') {
           streamContent.innerHTML = `<span style="color:var(--fg-2);font-size:12px">✍️ Modelul alege ce să caute...</span>`;
         } else if (json.status === 'search') {
+          if (json.query) streamQuery = json.query;
           streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Căutat: <em>${escHtml(json.query)}</em> — ${json.count} rezultate</span>`;
         } else if (json.status === 'search_auto') {
+          if (json.query) streamQuery = json.query;
           streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Modelul caută singur: <em>${escHtml(json.query || '')}</em></span>`;
         } else if (json.status === 'sources' && json.list) {
           streamSources = json.list;
@@ -1654,6 +1676,16 @@ async function sendMessage() {
   streamContent.classList.remove('cursor');
   streamContent.innerHTML = mdToHtml(fullText);
 
+  // Badge-ul cu interogarea de cautare, inaintea continutului
+  if (streamQuery) {
+    const bodyEl = streamWrap.querySelector('.msg-body');
+    const roleEl = bodyEl.querySelector('.msg-role');
+    const qDiv = document.createElement('div');
+    qDiv.className = 'msg-search-query';
+    qDiv.innerHTML = `<i>"${escHtml(streamQuery)}"</i>`;
+    roleEl.after(qDiv);
+  }
+
   // Citatii inline: badge cu domeniul la finalul paragrafelor
   attachInlineCites(streamContent, streamSources);
 
@@ -1669,7 +1701,9 @@ async function sendMessage() {
   actionsDiv.querySelector('.regen-btn').onclick = regenLast;
   streamWrap.querySelector('.msg-body').appendChild(actionsDiv);
 
-  chat.messages.push({ role: 'ai', content: fullText, model, sources: streamSources, gen_id: genId });
+  const aiMsg = { role: 'ai', content: fullText, model, sources: streamSources, gen_id: genId };
+  if (streamQuery) aiMsg.search_query = streamQuery;
+  chat.messages.push(aiMsg);
   delete chat.pending;
   currentGenId = null;
   chat.updated = Date.now();
