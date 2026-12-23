@@ -83,11 +83,29 @@ async def fetch_page(url: str) -> str | None:
 
 
 def html_to_text(html: str) -> str:
+    """Extrage articolul principal din HTML. Foloseste trafilatura (dedicata
+    scrapingului de continut), cu fallback pe BeautifulSoup daca pica."""
+    try:
+        import trafilatura
+        text = trafilatura.extract(
+            html,
+            include_comments=False,
+            include_tables=True,
+            no_fallback=False,
+            favor_recall=True,
+        )
+        if text and len(text) >= 80:
+            return re.sub(r"\n{3,}", "\n\n", text.strip())
+    except Exception:
+        pass
+
+    # Fallback: BeautifulSoup fara nav/sidebar
     try:
         soup = BeautifulSoup(html, "html.parser")
     except Exception:
         return ""
-    for t in soup(["script", "style", "nav", "footer", "head", "noscript", "svg", "iframe"]):
+    for t in soup(["script", "style", "nav", "footer", "head", "noscript", "svg",
+                   "iframe", "aside", "menu", "form"]):
         t.decompose()
     text = soup.get_text("\n", strip=True)
     text = re.sub(r"\n{2,}", "\n", text)
