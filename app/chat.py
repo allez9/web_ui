@@ -139,6 +139,28 @@ async def _model_query(model: str, messages: list[dict], question: str, options:
     return q
 
 
+def _inject(messages: list[dict], text: str) -> None:
+    """Adauga context (RAG, rezultate web, note interne) direct in continutul
+    ultimului mesaj 'user', in loc sa intercaleze un mesaj separat cu rol
+    'system' in mijlocul conversatiei.
+
+    Unele sabloane de chat (Gemma 3, si altele stricte) cer alternanta
+    user/assistant/user/assistant... si nu au deloc rol 'system' separat;
+    cand apar mesaje 'system' suplimentare intercalate, llama-server respinge
+    cererea cu "Conversation roles must alternate user/assistant/...". Lipind
+    contextul in mesajul user existent, alternanta ramane intacta oricare ar
+    fi backend-ul sau sablonul.
+    """
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            original = m.get("content", "")
+            m["content"] = (text.rstrip() + "\n\n" + original).strip()
+            return
+    # Nu exista niciun mesaj 'user' (caz neobisnuit) — pastram vechiul
+    # comportament ca plasa de siguranta.
+    messages.insert(0, {"role": "system", "content": text})
+
+
 # ── Fluxul principal ─────────────────────────────────
 async def run_chat(
     *, model: str, messages: list[dict], options: dict,
@@ -209,7 +231,7 @@ async def run_chat(
                 src = f" [sursa: {ch['source']}]" if ch.get("source") else ""
                 ctx += f"{i+1}. {ch['content']}{src}\n\n"
             ctx += "Foloseste informatiile daca sunt relevante. Daca nu, ignora-le."
-            messages.insert(-1, {"role": "system", "content": ctx})
+            _inject(messages, ctx)
 
     # 2. Web search (daca e cazul)
     web_searched = False
@@ -240,13 +262,12 @@ async def run_chat(
                     "TRADU informatia, nu o copia. Pastreaza numele proprii, cifrele si datele exact. "
                     "Daca informatiile nu sunt relevante pentru intrebare, ignora-le si spune scurt "
                     "ca nu ai gasit. Nu scrie URL-uri sau liste de surse in raspuns.")
-            messages.insert(-1, {"role": "system", "content": ctx})
+            _inject(messages, ctx)
             captured_sources.extend(sources)
             yield ndjson({"status": "sources", "list": sources})
         else:
             # 0 rezultate: ii spunem modelului, altfel raspunde ca si cum nu s-ar fi cautat
-            messages.insert(-1, {"role": "system",
-                                 "content": "Am cautat pe web dar nu am gasit nimic."})
+            _inject(messages, "Am cautat pe web dar nu am gasit nimic.")
         web_searched = True
     elif not use_rag:
         yield ndjson({"status": "direct"})
@@ -330,7 +351,7 @@ async def run_chat(
             note = ("Rezultatele cautarii sunt deja mai sus. Raspunde ACUM direct la intrebare "
                     "folosindu-le. Nu scrie [[CAUTA]].") if web_searched else (
                 "Mesajul utilizatorului este doar conversatie. Raspunde natural si scurt, fara cautare.")
-            messages.insert(-1, {"role": "system", "content": note})
+            _inject(messages, note)
         elif use_search:
             yield ndjson({"status": "search_auto", "query": target})
             data = await search.web_search(target, n=search_n, original_question=question)
@@ -347,7 +368,7 @@ async def run_chat(
                         sources.append({"title": r.get("title",""), "url": r["url"],
                                         "snippet": (r.get("snippet") or "")[:600]})
                 ctx += "\nRaspunde in romana, folosind informatiile de mai sus. Nu scrie [[CAUTA]]."
-                messages.insert(-1, {"role": "system", "content": ctx})
+                _inject(messages, ctx)
                 captured_sources.extend(sources)
                 yield ndjson({"status": "sources", "list": sources})
         else:
