@@ -243,6 +243,10 @@ async def run_chat(
             messages.insert(-1, {"role": "system", "content": ctx})
             captured_sources.extend(sources)
             yield ndjson({"status": "sources", "list": sources})
+        else:
+            # 0 rezultate: ii spunem modelului, altfel raspunde ca si cum nu s-ar fi cautat
+            messages.insert(-1, {"role": "system",
+                                 "content": "Am cautat pe web dar nu am gasit nimic."})
         web_searched = True
     elif not use_rag:
         yield ndjson({"status": "direct"})

@@ -205,12 +205,17 @@ async def web_search(query: str, n: int = 4, original_question: str = "") -> dic
     # DuckDuckGo pentru restul
     if len(results) < n:
         hits = await ddg_search(query, region=region, limit=n + 2)
-        for h in hits:
+        # Descarc toate paginile in paralel (cURL e paralel natural, Firefox se serializeaza
+        # pe lock-ul lui, dar oricum e mult mai rapid decat sequential)
+        htmls = await asyncio.gather(
+            *(fetch_page(h["url"]) for h in hits),
+            return_exceptions=True
+        )
+        for h, html in zip(hits, htmls):
             if len(results) >= n:
                 break
             snippet = ""
-            html = await fetch_page(h["url"])
-            if html:
+            if isinstance(html, str) and html:
                 text = html_to_text(html)
                 if len(text) >= 120:
                     snippet = text[:700]
