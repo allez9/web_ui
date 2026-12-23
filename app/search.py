@@ -189,9 +189,6 @@ def _filter_relevant(results: list[dict], query: str) -> list[dict]:
     out = []
     for r in results:
         title = r.get("title", "")
-        if title.startswith("FAPT STRUCTURAT") or r.get("url", "").startswith("local://"):
-            out.append(r)
-            continue
         text_keys = set(_key_words(title + " " + r.get("snippet", "")))
         if sum(1 for k in keys if k in text_keys) >= needed:
             out.append(r)
