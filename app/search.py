@@ -125,84 +125,14 @@ async def ddg_search(query: str, region: str = "ro-ro", limit: int = 5) -> list[
     return out
 
 
-# ── Wikidata: functii publice ───────────────────────
-_FUNCTII = {
-    "presedint": "P39",  # positia detinuta
-    "primar":    "P6",
-    "premier":   "P1308",  # head of government for RO (fallback P6/P39)
-    "ministr":   "P39",
-}
-
-
-async def wikidata_current_holder(location: str, prop_hint: str) -> dict | None:
-    """Cauta cine detine functia publica <prop_hint> in <location>. Returneaza None la esec."""
-    try:
-        # cauta entitatea locului
-        async with httpx.AsyncClient(timeout=8) as c:
-            r = await c.get("https://www.wikidata.org/w/api.php", params={
-                "action": "wbsearchentities", "search": location,
-                "language": "ro", "format": "json", "limit": 3,
-            })
-            hits = r.json().get("search", [])
-            if not hits:
-                return None
-            qid = hits[0]["id"]
-
-            # SPARQL: cine e holder-ul curent al P6 (head of govt) pentru acest loc
-            query = f"""
-            SELECT ?person ?personLabel ?start WHERE {{
-              wd:{qid} p:P6 ?statement .
-              ?statement ps:P6 ?person .
-              OPTIONAL {{ ?statement pq:P580 ?start . }}
-              FILTER NOT EXISTS {{ ?statement pq:P582 ?end . }}
-              SERVICE wikibase:label {{ bd:serviceParam wikibase:language "ro,en". }}
-            }} LIMIT 1
-            """
-            r = await c.get("https://query.wikidata.org/sparql", params={"query": query, "format": "json"},
-                            headers={"Accept": "application/sparql-results+json"})
-            data = r.json().get("results", {}).get("bindings", [])
-            if not data:
-                return None
-            row = data[0]
-            name = row["personLabel"]["value"]
-            start = row.get("start", {}).get("value", "")[:10]
-            return {
-                "name": name,
-                "start": start,
-                "url": f"https://www.wikidata.org/wiki/{qid}",
-            }
-    except Exception:
-        return None
-
-
 # ── Interfata publica ───────────────────────────────
 async def web_search(query: str, n: int = 4, original_question: str = "") -> dict:
     """Intoarce {'query': q_used, 'results': [...]} pentru chat.py."""
-    original = original_question or query
     region = "ro-ro" if _is_romanian(query) else "wt-wt"
 
     results = []
 
-    # Wikidata pentru functii publice (dupa intrebarea in romana)
-    orig_lower = _strip_diacritics(original.lower())
-    for keyword, prop in _FUNCTII.items():
-        if keyword in orig_lower:
-            # extrage locul: tot ce vine dupa cuvantul-cheie
-            m = re.search(rf"{keyword}\w*\s+(?:al|a|din|de\s+la|pentru)?\s*([A-ZĂÂÎȘȚ][\wăâîșț\- ]+)", original)
-            if m:
-                loc = m.group(1).strip().rstrip("?.!,")
-                wd = await wikidata_current_holder(loc, prop)
-                if wd:
-                    results.append({
-                        "title":   f"FAPT STRUCTURAT - {keyword} {loc}",
-                        "snippet": f"{wd['name']} - in functie"
-                                 + (f" din {wd['start']}" if wd['start'] else "")
-                                 + ". Sursa: Wikidata (fapt structurat).",
-                        "url":     wd["url"],
-                    })
-            break
-
-    # DuckDuckGo pentru restul
+    # DuckDuckGo pentru toate
     if len(results) < n:
         hits = await ddg_search(query, region=region, limit=n + 2)
         # Descarc toate paginile in paralel (cURL e paralel natural, Firefox se serializeaza
