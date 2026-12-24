@@ -218,9 +218,7 @@ async def run_chat(
     if chat_id:
         await chats.update_chat(chat_id, init_pending)
 
-    social = question and _is_social(question)
-
-    # 1. RAG
+    # 1. RAG (daca e aprins)
     if use_rag and question:
         yield ndjson({"status": "rag", "chunks": 0})  # placeholder, update dupa
         chunks = await rag.query(question, k=4)
@@ -232,51 +230,17 @@ async def run_chat(
                 ctx += f"{i+1}. {ch['content']}{src}\n\n"
             ctx += "Foloseste informatiile daca sunt relevante. Daca nu, ignora-le."
             _inject(messages, ctx)
-
-    # 2. Web search (daca e cazul)
-    web_searched = False
-    if use_search and question and not social and _needs_search(question):
-        yield ndjson({"status": "query_gen"})
-        q = await _model_query(model, messages, question, options)
-        search_target = q or question
-        yield ndjson({"status": "search", "query": search_target, "count": 0})
-        data = await search.web_search(search_target, n=search_n, original_question=question)
-        results = data["results"]
-        captured_query[0] = data["query"]
-        yield ndjson({"status": "search", "query": data["query"], "count": len(results)})
-
-        sources = []
-        if results:
-            today = datetime.now(ZoneInfo(config.TIMEZONE)).strftime("%d.%m.%Y")
-            ctx = f'Rezultate web actuale pentru "{data["query"]}" ({today}):\n'
-            for i, r in enumerate(results):
-                ctx += f"\n{i+1}. {r['title']}\n{r['snippet']}\n"
-                if r.get("url"):
-                    ctx += f"Sursa: {r['url']}\n"
-                    sources.append({
-                        "title":   r.get("title", ""),
-                        "url":     r["url"],
-                        "snippet": (r.get("snippet") or "")[:600],
-                    })
-            ctx += ("\nSursele pot fi in engleza. Raspunde OBLIGATORIU in romana. "
-                    "TRADU informatia, nu o copia. Pastreaza numele proprii, cifrele si datele exact. "
-                    "Daca informatiile nu sunt relevante pentru intrebare, ignora-le si spune scurt "
-                    "ca nu ai gasit. Nu scrie URL-uri sau liste de surse in raspuns.")
-            _inject(messages, ctx)
-            captured_sources.extend(sources)
-            yield ndjson({"status": "sources", "list": sources})
-        else:
-            # 0 rezultate: ii spunem modelului, altfel raspunde ca si cum nu s-ar fi cautat
-            _inject(messages, "Am cautat pe web dar nu am gasit nimic.")
-        web_searched = True
-    elif not use_rag:
+    else:
         yield ndjson({"status": "direct"})
+
+    # Nu mai cautam proactiv pe baza de cuvinte-cheie. Modelul decide:
+    # daca scrie [[CAUTA]] si web e aprins, pornim cautarea.
 
     # 3. Stream raspuns
     buffer_text = []  # text brut acumulat, pentru detectie [[CAUTA]]
     # Bufferam DOAR daca modelul incepe cu '[' — altfel [[CAUTA]] e imposibil
     # si nu mai asteptam degeaba primele caractere.
-    buffering   = question and not web_searched
+    buffering   = bool(question)
     trigger_q   = ""
     trigger_fired = False
     BUFFER_LIMIT = 60
@@ -368,16 +332,10 @@ async def run_chat(
         captured_text.append(text)
         yield ndjson({"message": {"content": text}})
 
-    # 4. [[CAUTA]] — modelul cere cautare dupa primele tokeni
+    # 4. [[CAUTA]] — modelul cere cautare
     if trigger_fired and not _is_stopped(gen_id):
         target = trigger_q or question
-        if web_searched or social:
-            # avem deja rezultate sau e salut: refacem raspunsul fara [[CAUTA]]
-            note = ("Rezultatele cautarii sunt deja mai sus. Raspunde ACUM direct la intrebare "
-                    "folosindu-le. Nu scrie [[CAUTA]].") if web_searched else (
-                "Mesajul utilizatorului este doar conversatie. Raspunde natural si scurt, fara cautare.")
-            _inject(messages, note)
-        elif use_search:
+        if use_search:
             yield ndjson({"status": "search_auto", "query": target})
             data = await search.web_search(target, n=search_n, original_question=question)
             results = data["results"]
@@ -396,14 +354,10 @@ async def run_chat(
                 _inject(messages, ctx)
                 captured_sources.extend(sources)
                 yield ndjson({"status": "sources", "list": sources})
-        else:
-            yield ndjson({"status": "search_off", "query": target})
-            yield ndjson({"message": {"content":
-                "Pentru asta am nevoie de internet, dar căutarea web e oprită.\n\n"
-                "Aprinde butonul **🔍 Web** și întreabă din nou."}})
+            else:
+                _inject(messages, "Am cautat pe web dar nu am gasit nimic. Nu scrie [[CAUTA]] din nou.")
 
-        # Reface streaming
-        if use_search or web_searched or social:
+            # Reface streaming cu rezultatele (sau nota de 0 rezultate)
             async for chunk in backend_llm.chat_stream(model, messages, options):
                 if _is_stopped(gen_id):
                     break
@@ -421,6 +375,11 @@ async def run_chat(
                 except Exception:
                     yield chunk
                 await save_pending()
+        else:
+            yield ndjson({"status": "search_off", "query": target})
+            msg = "Pentru asta am nevoie de internet, dar căutarea web e oprită.\n\nAprinde butonul **🔍 Web** și întreabă din nou."
+            captured_text.append(msg)
+            yield ndjson({"message": {"content": msg}})
 
     # 5. Salvare finala in conversatie
     final_text = "".join(captured_text).strip()
