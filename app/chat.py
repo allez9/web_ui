@@ -237,16 +237,14 @@ async def run_chat(
     # daca scrie [[CAUTA]] si web e aprins, pornim cautarea.
 
     # 3. Stream raspuns
-    buffer_text = []  # text brut acumulat, pentru detectie [[cuvinte cheie]]
-    # Bufferam primele BUFFER_LIMIT caractere ale raspunsului, oricare ar fi ele,
-    # ca sa prindem [[...]] chiar daca modelul scrie intai un preambul
-    # conversational ("Caut: [[pisici]]") inainte de paranteza. Nu ne mai bazam
-    # pe "primul caracter e '['" — in practica modelul aproape niciodata nu
-    # incepe direct cu bracket-ul.
+    buffer_text = []  # text brut acumulat, pentru detectie [[CAUTA]]
+    # Bufferam DOAR daca modelul incepe cu '[' — altfel [[CAUTA]] e imposibil
+    # si nu mai asteptam degeaba primele caractere.
     buffering   = bool(question)
     trigger_q   = ""
     trigger_fired = False
-    BUFFER_LIMIT = 80
+    BUFFER_LIMIT = 60
+    first_char_seen = False
 
     async for chunk in backend_llm.chat_stream(model, messages, options):
         if _is_stopped(gen_id):
@@ -270,33 +268,53 @@ async def run_chat(
             if buffering and content:
                 buffer_text.append(content)
                 full = "".join(buffer_text)
-
-                # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket),
-                # oriunde ar aparea el in primele BUFFER_LIMIT caractere —
-                # modelul poate scrie intai un preambul ("Caut: [[pisici]]").
-                # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
-                # compatibilitate cu formatul vechi [[CAUTA: cuvinte]].
-                m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
-                if m:
-                    trigger_fired = True
-                    trigger_q = (m.group(1) or "").strip()
-                    buffer_text.clear()
-                    break
-                m2 = re.search(r"\[\[", full)
-                if m2:
-                    if len(full) < 200:
-                        continue  # mai asteptam inchiderea
-                    m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
-                    if m3:
-                        trigger_q = (m3.group(1) or "").strip()
-                    trigger_fired = True
-                    buffer_text.clear()
-                    break
-                if len(full) >= BUFFER_LIMIT:
+                # Daca primul caracter semnificativ nu e '[', scoatem buffering-ul
+                # si eliberam tot ce am acumulat pana acum.
+                if not first_char_seen:
+                    stripped = full.lstrip()
+                    if stripped:
+                        first_char_seen = True
+                        if not stripped.startswith("["):
+                            buffering = False
+                            for b in buffer_text:
+                                lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
+                            buffer_text.clear()
+                            continue
+                # Daca primul caracter non-alb NU e '[', atunci [[CAUTA]] e imposibil
+                # si putem renunta imediat la buffering (user vede primul token
+                # pe loc in loc sa astepte ~7s pana se umple buffer-ul).
+                stripped = full.lstrip()
+                if stripped and stripped[0] != "[":
                     buffering = False
                     for b in buffer_text:
                         lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
                     buffer_text.clear()
+                else:
+                    # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
+                    # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
+                    # compatibilitate cu formatul vechi [[CAUTA: cuvinte]], dar
+                    # modelul poate scrie direct [[pisici]] fara "cauta" deloc.
+                    m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
+                    if m:
+                        trigger_fired = True
+                        trigger_q = (m.group(1) or "").strip()
+                        buffer_text.clear()
+                        break
+                    m2 = re.search(r"\[\[", full)
+                    if m2:
+                        if len(full) < 200:
+                            continue  # mai asteptam inchiderea
+                        m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
+                        if m3:
+                            trigger_q = (m3.group(1) or "").strip()
+                        trigger_fired = True
+                        buffer_text.clear()
+                        break
+                    if len(full) >= BUFFER_LIMIT:
+                        buffering = False
+                        for b in buffer_text:
+                            lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
+                        buffer_text.clear()
             else:
                 lines_to_emit.append(line)
 
