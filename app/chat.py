@@ -274,10 +274,13 @@ async def run_chat(
 
     # 3. Stream raspuns
     buffer_text = []  # text brut acumulat, pentru detectie [[CAUTA]]
+    # Bufferam DOAR daca modelul incepe cu '[' — altfel [[CAUTA]] e imposibil
+    # si nu mai asteptam degeaba primele caractere.
     buffering   = question and not web_searched
     trigger_q   = ""
     trigger_fired = False
     BUFFER_LIMIT = 60
+    first_char_seen = False
 
     async for chunk in backend_llm.chat_stream(model, messages, options):
         if _is_stopped(gen_id):
@@ -301,6 +304,18 @@ async def run_chat(
             if buffering and content:
                 buffer_text.append(content)
                 full = "".join(buffer_text)
+                # Daca primul caracter semnificativ nu e '[', scoatem buffering-ul
+                # si eliberam tot ce am acumulat pana acum.
+                if not first_char_seen:
+                    stripped = full.lstrip()
+                    if stripped:
+                        first_char_seen = True
+                        if not stripped.startswith("["):
+                            buffering = False
+                            for b in buffer_text:
+                                lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
+                            buffer_text.clear()
+                            continue
                 # Daca primul caracter non-alb NU e '[', atunci [[CAUTA]] e imposibil
                 # si putem renunta imediat la buffering (user vede primul token
                 # pe loc in loc sa astepte ~7s pana se umple buffer-ul).

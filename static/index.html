@@ -176,6 +176,17 @@ html, body { height: 100%; font-family: var(--font-ui); background: var(--bg); c
 }
 .history-item:hover .hi-del { display: block; }
 .history-item .hi-del:hover { color: #fc8181; }
+.history-item .hi-edit {
+  background: none; border: none; color: var(--fg-3);
+  cursor: pointer; display: none; padding: 2px 4px; font-size: 13px;
+}
+.history-item:hover .hi-edit { display: block; }
+.history-item .hi-edit:hover { color: var(--accent); }
+.hi-rename-input {
+  flex: 1; font: inherit; color: var(--fg);
+  background: var(--bg-2); border: 1px solid var(--accent);
+  border-radius: 4px; padding: 2px 6px; min-width: 0;
+}
 
 /* Sidebar footer */
 .sidebar-footer {
@@ -1283,12 +1294,61 @@ function renderHistory() {
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
       </svg>
-      <span class="hi-title">${escHtml(chat.title)}</span>
+      <span class="hi-title" title="Dublu-click pentru redenumire">${escHtml(chat.title)}</span>
+      <button class="hi-edit" title="Redenumește">✎</button>
       <button class="hi-del" title="Șterge">✕</button>`;
     el.onclick = () => switchChat(chat.id);
     el.querySelector('.hi-del').onclick = (e) => deleteChat(chat.id, e);
+    const titleEl = el.querySelector('.hi-title');
+    const startRename = (e) => { e.stopPropagation(); renameChat(chat.id, titleEl); };
+    titleEl.ondblclick = startRename;
+    el.querySelector('.hi-edit').onclick = startRename;
     $histList.appendChild(el);
   });
+}
+
+async function renameChat(id, titleEl) {
+  const current = titleEl.textContent;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = current;
+  input.className = 'hi-rename-input';
+  input.maxLength = 80;
+  titleEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  const finish = async (save) => {
+    const newTitle = input.value.trim();
+    const span = document.createElement('span');
+    span.className = 'hi-title';
+    span.title = 'Dublu-click pentru redenumire';
+    if (save && newTitle && newTitle !== current) {
+      span.textContent = newTitle;
+      input.replaceWith(span);
+      const entry = chats.find(c => c.id === id);
+      if (entry) entry.title = newTitle;
+      if (currentChatId === id && currentChatFull) {
+        currentChatFull.title = newTitle;
+        $chatTitle.textContent = newTitle;
+        await saveChat(currentChatFull);
+      } else {
+        const full = await loadFullChat(id);
+        if (full) { full.title = newTitle; await saveChat(full); }
+      }
+      span.ondblclick = (e) => { e.stopPropagation(); renameChat(id, span); };
+    } else {
+      span.textContent = current;
+      input.replaceWith(span);
+      span.ondblclick = (e) => { e.stopPropagation(); renameChat(id, span); };
+    }
+  };
+  input.onblur = () => finish(true);
+  input.onkeydown = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    else if (e.key === 'Escape') { input.value = current; input.blur(); }
+  };
+  input.onclick = (e) => e.stopPropagation();
 }
 
 // ── Render messages ───────────────────────────────────
