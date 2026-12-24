@@ -1707,15 +1707,19 @@ async function sendMessage() {
           streamContent.innerHTML = `<span style="color:var(--fg-2);font-size:12px">✍️ Modelul alege ce să caute...</span>`;
         } else if (json.status === 'search') {
           if (json.query) streamQuery = json.query;
+          fullText = '';  // aruncam ce a scris modelul inainte de trigger (ex: "[[...]]")
           streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Căutat: <em>${escHtml(json.query)}</em> — ${json.count} rezultate</span>`;
         } else if (json.status === 'search_auto') {
           if (json.query) streamQuery = json.query;
+          fullText = '';  // aruncam ce a scris modelul inainte de trigger (ex: "[[...]]")
           streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Modelul caută singur: <em>${escHtml(json.query || '')}</em></span>`;
         } else if (json.status === 'sources' && json.list) {
           streamSources = json.list;
         } else if (json.status === 'search_empty') {
+          fullText = '';  // aruncam ce a scris modelul inainte de trigger (ex: "[[...]]")
           streamContent.innerHTML = `<span style="color:var(--warning);font-size:12px">🔍 Modelul a vrut să caute dar n-a specificat ce — răspunde direct</span>`;
         } else if (json.status === 'search_off') {
+          fullText = '';  // aruncam ce a scris modelul inainte de trigger (ex: "[[...]]")
           streamContent.innerHTML = `<span style="color:var(--warning);font-size:12px">🔍 Căutarea web e oprită</span>`;
         } else if (json.error) {
           fullText += `\n⚠ ${json.error}`;
