@@ -237,14 +237,16 @@ async def run_chat(
     # daca scrie [[CAUTA]] si web e aprins, pornim cautarea.
 
     # 3. Stream raspuns
-    buffer_text = []  # text brut acumulat, pentru detectie [[CAUTA]]
-    # Bufferam DOAR daca modelul incepe cu '[' — altfel [[CAUTA]] e imposibil
-    # si nu mai asteptam degeaba primele caractere.
-    buffering   = bool(question)
+    # Trimitem fiecare bucata de text catre user IMEDIAT, fara nicio intarziere
+    # (zero latenta suplimentara pentru raspunsuri normale). In paralel, tinem
+    # o coada (buffer_text, ultimele ~400 caractere) doar ca sa detectam
+    # [[cuvinte cheie]] — oriunde apare in raspuns, chiar si dupa un preambul
+    # gen "Caut: [[pisici]]". Daca modelul scrie efectiv bracket-ul, nu conteaza
+    # ce halucineaza inainte — odata detectat, oprim generarea curenta (nu mai
+    # asteptam sa-si termine povestea) si trecem la cautarea reala.
+    buffer_text = []
     trigger_q   = ""
     trigger_fired = False
-    BUFFER_LIMIT = 60
-    first_char_seen = False
 
     async for chunk in backend_llm.chat_stream(model, messages, options):
         if _is_stopped(gen_id):
@@ -252,7 +254,6 @@ async def run_chat(
         if trigger_fired:
             break
 
-        # Parse fiecare linie NDJSON pentru text si detectie
         text_buf = chunk.decode("utf-8", errors="replace")
         lines_to_emit = []
         for line in text_buf.splitlines(keepends=True):
@@ -264,59 +265,33 @@ async def run_chat(
                 lines_to_emit.append(line)
                 continue
             content = j.get("message", {}).get("content", "")
+            lines_to_emit.append(line)  # mereu trimitem catre user, fara conditii
 
-            if buffering and content:
+            if content:
                 buffer_text.append(content)
                 full = "".join(buffer_text)
-                # Daca primul caracter semnificativ nu e '[', scoatem buffering-ul
-                # si eliberam tot ce am acumulat pana acum.
-                if not first_char_seen:
-                    stripped = full.lstrip()
-                    if stripped:
-                        first_char_seen = True
-                        if not stripped.startswith("["):
-                            buffering = False
-                            for b in buffer_text:
-                                lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
-                            buffer_text.clear()
-                            continue
-                # Daca primul caracter non-alb NU e '[', atunci [[CAUTA]] e imposibil
-                # si putem renunta imediat la buffering (user vede primul token
-                # pe loc in loc sa astepte ~7s pana se umple buffer-ul).
-                stripped = full.lstrip()
-                if stripped and stripped[0] != "[":
-                    buffering = False
-                    for b in buffer_text:
-                        lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
-                    buffer_text.clear()
-                else:
-                    # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
-                    # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
-                    # compatibilitate cu formatul vechi [[CAUTA: cuvinte]], dar
-                    # modelul poate scrie direct [[pisici]] fara "cauta" deloc.
-                    m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
-                    if m:
-                        trigger_fired = True
-                        trigger_q = (m.group(1) or "").strip()
-                        buffer_text.clear()
-                        break
-                    m2 = re.search(r"\[\[", full)
-                    if m2:
-                        if len(full) < 200:
-                            continue  # mai asteptam inchiderea
-                        m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
-                        if m3:
-                            trigger_q = (m3.group(1) or "").strip()
-                        trigger_fired = True
-                        buffer_text.clear()
-                        break
-                    if len(full) >= BUFFER_LIMIT:
-                        buffering = False
-                        for b in buffer_text:
-                            lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
-                        buffer_text.clear()
-            else:
-                lines_to_emit.append(line)
+                if len(full) > 400:
+                    full = full[-400:]
+                    buffer_text[:] = [full]
+
+                # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
+                # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
+                # compatibilitate cu formatul vechi [[CAUTA: cuvinte]], dar
+                # modelul poate scrie direct [[pisici]] fara "cauta" deloc.
+                m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
+                if m:
+                    trigger_fired = True
+                    trigger_q = (m.group(1) or "").strip()
+                    break
+                m2 = re.search(r"\[\[", full)
+                if m2 and len(full) - m2.start() >= 200:
+                    # bracket deschis de mult dar nu s-a inchis — renuntam
+                    # sa mai asteptam si folosim ce avem ca query
+                    m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
+                    if m3:
+                        trigger_q = (m3.group(1) or "").strip()
+                    trigger_fired = True
+                    break
 
         for line in lines_to_emit:
             try:
@@ -329,12 +304,6 @@ async def run_chat(
             yield line.encode() if isinstance(line, str) else line
 
         await save_pending()
-
-    # Flush buffer daca nu s-a declansat trigger
-    if buffer_text and not trigger_fired:
-        text = "".join(buffer_text)
-        captured_text.append(text)
-        yield ndjson({"message": {"content": text}})
 
     # 4. [[CAUTA]] — modelul cere cautare
     if trigger_fired and not _is_stopped(gen_id):
