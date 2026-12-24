@@ -290,17 +290,21 @@ async def run_chat(
                         lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
                     buffer_text.clear()
                 else:
-                    m = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80}?)\s*\]{1,2}", full, re.I)
+                    # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
+                    # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
+                    # compatibilitate cu formatul vechi [[CAUTA: cuvinte]], dar
+                    # modelul poate scrie direct [[pisici]] fara "cauta" deloc.
+                    m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
                     if m:
                         trigger_fired = True
                         trigger_q = (m.group(1) or "").strip()
                         buffer_text.clear()
                         break
-                    m2 = re.search(r"\[{1,2}\s*cauta\b", full, re.I)
+                    m2 = re.search(r"\[\[", full)
                     if m2:
                         if len(full) < 200:
                             continue  # mai asteptam inchiderea
-                        m3 = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80})", full, re.I)
+                        m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
                         if m3:
                             trigger_q = (m3.group(1) or "").strip()
                         trigger_fired = True
@@ -360,10 +364,10 @@ async def run_chat(
             # (altfel am trimite intrebarea bruta a userului ca query, gen
             # "salut bro", care da rezultate aiurea).
             yield ndjson({"status": "search_empty"})
-            _inject(messages, "Ai scris [[CAUTA]] fara sa specifici ce anume sa caut. "
+            _inject(messages, "Ai scris [[ ]] fara niciun cuvant inauntru. "
                               "Nu am cautat nimic. Raspunde direct la intrebare, din cunostintele "
-                              "tale; nu mai scrie [[CAUTA]] decat daca pui si cuvintele cheie in paranteza, "
-                              "ex: [[CAUTA: cuvinte cheie]].")
+                              "tale; daca vrei totusi sa cauti pe web, scrie cuvintele cheie "
+                              "direct in paranteza dubla, ex: [[pisici]] sau [[vremea Sibiu]].")
             async for chunk in _restream():
                 yield chunk
         elif use_search:
@@ -381,12 +385,12 @@ async def run_chat(
                         ctx += f"Sursa: {r['url']}\n"
                         sources.append({"title": r.get("title",""), "url": r["url"],
                                         "snippet": (r.get("snippet") or "")[:600]})
-                ctx += "\nRaspunde in romana, folosind informatiile de mai sus. Nu scrie [[CAUTA]]."
+                ctx += "\nRaspunde in romana, folosind informatiile de mai sus. Nu mai scrie [[...]]."
                 _inject(messages, ctx)
                 captured_sources.extend(sources)
                 yield ndjson({"status": "sources", "list": sources})
             else:
-                _inject(messages, "Am cautat pe web dar nu am gasit nimic. Nu scrie [[CAUTA]] din nou.")
+                _inject(messages, "Am cautat pe web dar nu am gasit nimic. Nu mai scrie [[...]] din nou.")
 
             # Reface streaming cu rezultatele (sau nota de 0 rezultate)
             async for chunk in _restream():
