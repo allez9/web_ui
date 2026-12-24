@@ -334,8 +334,39 @@ async def run_chat(
 
     # 4. [[CAUTA]] — modelul cere cautare
     if trigger_fired and not _is_stopped(gen_id):
-        target = trigger_q or question
-        if use_search:
+        target = (trigger_q or "").strip()
+
+        async def _restream():
+            async for chunk in backend_llm.chat_stream(model, messages, options):
+                if _is_stopped(gen_id):
+                    break
+                try:
+                    for line in chunk.decode("utf-8", errors="replace").splitlines(keepends=True):
+                        if line.strip():
+                            try:
+                                j = json.loads(line)
+                                content = j.get("message", {}).get("content", "")
+                                if content:
+                                    captured_text.append(content)
+                            except Exception:
+                                pass
+                    yield chunk
+                except Exception:
+                    yield chunk
+                await save_pending()
+
+        if not target:
+            # [[CAUTA]] fara niciun cuvant cheie in paranteza — nu cautam nimic
+            # (altfel am trimite intrebarea bruta a userului ca query, gen
+            # "salut bro", care da rezultate aiurea).
+            yield ndjson({"status": "search_empty"})
+            _inject(messages, "Ai scris [[CAUTA]] fara sa specifici ce anume sa caut. "
+                              "Nu am cautat nimic. Raspunde direct la intrebare, din cunostintele "
+                              "tale; nu mai scrie [[CAUTA]] decat daca pui si cuvintele cheie in paranteza, "
+                              "ex: [[CAUTA: cuvinte cheie]].")
+            async for chunk in _restream():
+                yield chunk
+        elif use_search:
             yield ndjson({"status": "search_auto", "query": target})
             data = await search.web_search(target, n=search_n, original_question=question)
             results = data["results"]
@@ -358,23 +389,8 @@ async def run_chat(
                 _inject(messages, "Am cautat pe web dar nu am gasit nimic. Nu scrie [[CAUTA]] din nou.")
 
             # Reface streaming cu rezultatele (sau nota de 0 rezultate)
-            async for chunk in backend_llm.chat_stream(model, messages, options):
-                if _is_stopped(gen_id):
-                    break
-                try:
-                    for line in chunk.decode("utf-8", errors="replace").splitlines(keepends=True):
-                        if line.strip():
-                            try:
-                                j = json.loads(line)
-                                content = j.get("message", {}).get("content", "")
-                                if content:
-                                    captured_text.append(content)
-                            except Exception:
-                                pass
-                    yield chunk
-                except Exception:
-                    yield chunk
-                await save_pending()
+            async for chunk in _restream():
+                yield chunk
         else:
             yield ndjson({"status": "search_off", "query": target})
             msg = "Pentru asta am nevoie de internet, dar căutarea web e oprită.\n\nAprinde butonul **🔍 Web** și întreabă din nou."
