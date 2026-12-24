@@ -1713,6 +1713,8 @@ async function sendMessage() {
           streamContent.innerHTML = `<span style="color:var(--success);font-size:12px">🔍 Modelul caută singur: <em>${escHtml(json.query || '')}</em></span>`;
         } else if (json.status === 'sources' && json.list) {
           streamSources = json.list;
+        } else if (json.status === 'search_empty') {
+          streamContent.innerHTML = `<span style="color:var(--warning);font-size:12px">🔍 Modelul a vrut să caute dar n-a specificat ce — răspunde direct</span>`;
         } else if (json.status === 'search_off') {
           streamContent.innerHTML = `<span style="color:var(--warning);font-size:12px">🔍 Căutarea web e oprită</span>`;
         } else if (json.error) {
