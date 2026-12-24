@@ -301,27 +301,37 @@ async def run_chat(
             if buffering and content:
                 buffer_text.append(content)
                 full = "".join(buffer_text)
-                m = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80}?)\s*\]{1,2}", full, re.I)
-                if m:
-                    trigger_fired = True
-                    trigger_q = (m.group(1) or "").strip()
-                    buffer_text.clear()
-                    break
-                m2 = re.search(r"\[{1,2}\s*cauta\b", full, re.I)
-                if m2:
-                    if len(full) < 200:
-                        continue  # mai asteptam inchiderea
-                    m3 = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80})", full, re.I)
-                    if m3:
-                        trigger_q = (m3.group(1) or "").strip()
-                    trigger_fired = True
-                    buffer_text.clear()
-                    break
-                if len(full) >= BUFFER_LIMIT:
+                # Daca primul caracter non-alb NU e '[', atunci [[CAUTA]] e imposibil
+                # si putem renunta imediat la buffering (user vede primul token
+                # pe loc in loc sa astepte ~7s pana se umple buffer-ul).
+                stripped = full.lstrip()
+                if stripped and stripped[0] != "[":
                     buffering = False
                     for b in buffer_text:
                         lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
                     buffer_text.clear()
+                else:
+                    m = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80}?)\s*\]{1,2}", full, re.I)
+                    if m:
+                        trigger_fired = True
+                        trigger_q = (m.group(1) or "").strip()
+                        buffer_text.clear()
+                        break
+                    m2 = re.search(r"\[{1,2}\s*cauta\b", full, re.I)
+                    if m2:
+                        if len(full) < 200:
+                            continue  # mai asteptam inchiderea
+                        m3 = re.search(r"\[{1,2}\s*cauta\b[\s:,.\-]*([^\]\[\n]{0,80})", full, re.I)
+                        if m3:
+                            trigger_q = (m3.group(1) or "").strip()
+                        trigger_fired = True
+                        buffer_text.clear()
+                        break
+                    if len(full) >= BUFFER_LIMIT:
+                        buffering = False
+                        for b in buffer_text:
+                            lines_to_emit.append(json.dumps({"message": {"content": b}}, ensure_ascii=False) + "\n")
+                        buffer_text.clear()
             else:
                 lines_to_emit.append(line)
 
