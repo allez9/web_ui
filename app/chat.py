@@ -219,11 +219,10 @@ async def run_chat(
         chunks = await rag.query(question, k=4)
         if chunks:
             yield ndjson({"status": "rag", "chunks": len(chunks)})
-            ctx = "Informatii din documentele tale locale:\n\n"
+            ctx = "Informatii din documente locale:\n\n"
             for i, ch in enumerate(chunks):
                 src = f" [sursa: {ch['source']}]" if ch.get("source") else ""
                 ctx += f"{i+1}. {ch['content']}{src}\n\n"
-            ctx += "Foloseste informatiile daca sunt relevante. Daca nu, ignora-le."
             _inject(messages, ctx)
     else:
         yield ndjson({"status": "direct"})
@@ -340,8 +339,7 @@ async def run_chat(
             results = data["results"]
             captured_query[0] = data["query"]
             if results:
-                today = datetime.now(ZoneInfo(config.TIMEZONE)).strftime("%d.%m.%Y")
-                ctx = f'Rezultate web actuale pentru "{data["query"]}" ({today}):\n'
+                ctx = f'Rezultate cautare pentru "{data["query"]}":\n'
                 sources = []
                 for i, r in enumerate(results):
                     ctx += f"\n{i+1}. {r['title']}\n{r['snippet']}\n"
@@ -349,12 +347,11 @@ async def run_chat(
                         ctx += f"Sursa: {r['url']}\n"
                         sources.append({"title": r.get("title",""), "url": r["url"],
                                         "snippet": (r.get("snippet") or "")[:600]})
-                ctx += "\nRaspunde in romana, folosind informatiile de mai sus. Nu mai scrie [[...]]."
                 _inject(messages, ctx)
                 captured_sources.extend(sources)
                 yield ndjson({"status": "sources", "list": sources})
             else:
-                _inject(messages, "Am cautat pe web dar nu am gasit nimic. Nu mai scrie [[...]] din nou.")
+                _inject(messages, "Cautare pe web: 0 rezultate.")
 
             # Reface streaming cu rezultatele (sau nota de 0 rezultate)
             async for chunk in _restream():
