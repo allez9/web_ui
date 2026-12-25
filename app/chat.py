@@ -324,13 +324,7 @@ async def run_chat(
 
         if not target:
             # [[CAUTA]] fara niciun cuvant cheie in paranteza — nu cautam nimic
-            # (altfel am trimite intrebarea bruta a userului ca query, gen
-            # "salut bro", care da rezultate aiurea).
             yield ndjson({"status": "search_empty"})
-            _inject(messages, "Ai scris [[ ]] fara niciun cuvant inauntru. "
-                              "Nu am cautat nimic. Raspunde direct la intrebare, din cunostintele "
-                              "tale; daca vrei totusi sa cauti pe web, scrie cuvintele cheie "
-                              "direct in paranteza dubla, ex: [[pisici]] sau [[vremea Sibiu]].")
             async for chunk in _restream():
                 yield chunk
         elif use_search:
