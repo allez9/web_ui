@@ -219,11 +219,11 @@ async def run_chat(
         chunks = await rag.query(question, k=4)
         if chunks:
             yield ndjson({"status": "rag", "chunks": len(chunks)})
-            ctx = "Informatii din documente locale:\n\n"
+            ctx = ""
             for i, ch in enumerate(chunks):
                 src = f" [sursa: {ch['source']}]" if ch.get("source") else ""
                 ctx += f"{i+1}. {ch['content']}{src}\n\n"
-            _inject(messages, ctx)
+            _inject(messages, ctx.rstrip())
     else:
         yield ndjson({"status": "direct"})
 
@@ -339,19 +339,19 @@ async def run_chat(
             results = data["results"]
             captured_query[0] = data["query"]
             if results:
-                ctx = f'Rezultate cautare pentru "{data["query"]}":\n'
+                ctx = ""
                 sources = []
                 for i, r in enumerate(results):
-                    ctx += f"\n{i+1}. {r['title']}\n{r['snippet']}\n"
+                    ctx += f"{i+1}. {r['title']}\n{r['snippet']}\n"
                     if r.get("url"):
-                        ctx += f"Sursa: {r['url']}\n"
+                        ctx += f"{r['url']}\n"
                         sources.append({"title": r.get("title",""), "url": r["url"],
                                         "snippet": (r.get("snippet") or "")[:600]})
-                _inject(messages, ctx)
+                    ctx += "\n"
+                _inject(messages, ctx.rstrip())
                 captured_sources.extend(sources)
                 yield ndjson({"status": "sources", "list": sources})
-            else:
-                _inject(messages, "Cautare pe web: 0 rezultate.")
+            # 0 rezultate: nu mai injectam nimic — modelul vede ca nu i-a venit nimic
 
             # Reface streaming cu rezultatele (sau nota de 0 rezultate)
             async for chunk in _restream():
