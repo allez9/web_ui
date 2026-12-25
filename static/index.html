@@ -1729,7 +1729,9 @@ async function sendMessage() {
           fullText += json.message.content;
           streamContent.innerHTML = mdToHtml(fullText) + '<span class="cursor-end">▋</span>';
         }
-        updateScrollBtn();   // nu mutam pagina cat scrie modelul
+        // Derulam automat doar daca utilizatorul e deja jos. Daca a urcat sa
+        // citeasca, lasam pagina pe loc si aratam butonul ↓.
+        scrollBottom();
       }
     }
 
