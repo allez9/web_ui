@@ -12,30 +12,27 @@ ALLOWED_EXT = {".txt", ".md", ".pdf"}
 
 
 async def fetch_url(url: str) -> dict:
-    """Descarca o pagina web, extrage textul, o salveaza ca .txt in DOCS_DIR."""
+    """Descarca o pagina web, extrage textul, o salveaza ca .txt in DOCS_DIR.
+    Foloseste aceleasi strategii ca motorul de cautare: intai cURL cu UA de
+    browser, apoi Firefox real daca pagina blocheaza (ex. Wikipedia pe UA custom).
+    """
+    from . import search
     if not url.startswith(("http://", "https://")):
         url = "http://" + url
-    try:
-        async with httpx.AsyncClient(timeout=20, follow_redirects=True,
-                                     headers={"User-Agent": "Mozilla/5.0 (compatible; Asistent-RAG/1.0)"}) as c:
-            r = await c.get(url)
-            if r.status_code != 200:
-                return {"ok": False, "error": f"HTTP {r.status_code}"}
-            html = r.text
-    except Exception as e:
-        return {"ok": False, "error": f"Nu pot descarca: {e}"}
 
+    html = await search.fetch_page(url)
+    if not html:
+        return {"ok": False, "error": "Nu pot descarca pagina (nici cu cURL, nici cu Firefox)"}
+
+    # Titlu si text curat via trafilatura (cum face si search.html_to_text)
     try:
         soup = BeautifulSoup(html, "html.parser")
-    except Exception as e:
-        return {"ok": False, "error": f"HTML invalid: {e}"}
-
-    for t in soup(["script", "style", "nav", "footer", "head", "noscript", "svg", "iframe"]):
-        t.decompose()
-    title = (soup.title.string.strip() if soup.title and soup.title.string else "") or urlparse(url).netloc
-    text = soup.get_text("\n", strip=True)
+        title = (soup.title.string.strip() if soup.title and soup.title.string else "") or urlparse(url).netloc
+    except Exception:
+        title = urlparse(url).netloc
+    text = search.html_to_text(html)
     if len(text) < 80:
-        return {"ok": False, "error": "Pagina nu are text util"}
+        return {"ok": False, "error": "Pagina nu are text util (poate e protejata sau goala)"}
 
     # Nume de fisier din host + cale
     parsed = urlparse(url)
