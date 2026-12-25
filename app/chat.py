@@ -191,15 +191,10 @@ async def run_chat(
             return c
         await chats.update_chat(chat_id, mut)
 
-    # ── Context mereu primit de model: data si ora ───
-    now = datetime.now(ZoneInfo(config.TIMEZONE))
-    date_ctx = (f"Data si ora curente (ceasul acestui calculator, {config.TIMEZONE}): "
-                f"{now.strftime('%A, %Y-%m-%d, %H:%M')}. Foloseste-le cand te intreaba de data, "
-                f"zi sau ora; raspunde in romana.")
-    if messages and messages[0].get("role") == "system":
-        messages[0]["content"] = (messages[0].get("content", "").rstrip() + "\n\n" + date_ctx)
-    else:
-        messages = [{"role": "system", "content": date_ctx}] + messages
+    # Nu mai injectam nimic predefinit (data/ora, instructiuni de limba, etc.).
+    # Modelul vede doar ce trimite utilizatorul + rezultatele de cautare, atunci
+    # cand cere [[CAUTA]]. Orice instructiune suplimentara pune utilizatorul in
+    # System prompt din UI.
 
     # Ultima intrebare (pentru decizii)
     last_user = next((m for m in reversed(messages) if m.get("role") == "user"), None)
