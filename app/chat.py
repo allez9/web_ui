@@ -270,22 +270,20 @@ async def run_chat(
 
                 # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
                 # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
-                # compatibilitate cu formatul vechi [[CAUTA: cuvinte]], dar
-                # modelul poate scrie direct [[pisici]] fara "cauta" deloc.
-                m = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80}?)\s*\]\]", full, re.I)
+                # Format curat: [[cuvinte cheie]] la inceputul raspunsului
+                m = re.search(r"\[\[\s*([^\]\[\n]{1,80}?)\s*\]\]", full)
                 if m:
                     trigger_fired = True
                     trigger_q = (m.group(1) or "").strip()
                     break
+                # Daca [[ s-a deschis dar n-a fost inchis dupa 200 caractere, luam ce avem
                 m2 = re.search(r"\[\[", full)
                 if m2 and len(full) - m2.start() >= 200:
-                    # bracket deschis de mult dar nu s-a inchis — renuntam
-                    # sa mai asteptam si folosim ce avem ca query
-                    m3 = re.search(r"\[\[\s*(?:cauta\b[\s:,.\-]*)?([^\]\[\n]{0,80})", full, re.I)
+                    m3 = re.search(r"\[\[\s*([^\]\[\n]{1,80})", full)
                     if m3:
                         trigger_q = (m3.group(1) or "").strip()
-                    trigger_fired = True
-                    break
+                        trigger_fired = True
+                        break
 
         for line in lines_to_emit:
             try:
