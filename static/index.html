@@ -1602,6 +1602,8 @@ $input.addEventListener('input', () => {
 async function sendMessage() {
   const text = $input.value.trim();
   if ((!text && pendingImages.length === 0) || isStreaming) return;
+  // Cer permisiune pentru notificari la primul mesaj (una singura data)
+  requestNotifPermission();
   const model = $modelSel.value;
   if (!model) { alert('Selectează un model!'); return; }
 
@@ -1779,6 +1781,31 @@ async function sendMessage() {
   countTokens(chat);
   stopStreaming();
   updateScrollBtn();
+  notifyIfBackground(chat.title, fullText);
+}
+
+// ── Notificari in browser cand modelul termina ──────
+async function requestNotifPermission() {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'default') {
+    try { await Notification.requestPermission(); } catch {}
+  }
+}
+
+function notifyIfBackground(title, text) {
+  // Doar daca tab-ul NU e in fata, altfel e enervant
+  if (!('Notification' in window)) return;
+  if (Notification.permission !== 'granted') return;
+  if (document.visibilityState === 'visible' && document.hasFocus()) return;
+  try {
+    const preview = (text || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    const n = new Notification(title || 'Asistent AI', {
+      body: preview + (text.length > 120 ? '…' : ''),
+      icon: '/static/favicon.png',
+      tag:  'asistent-' + (title || 'chat'),  // inlocuieste notificarea veche pentru aceeasi conversatie
+    });
+    n.onclick = () => { window.focus(); n.close(); };
+  } catch {}
 }
 
 async function regenLast() {
