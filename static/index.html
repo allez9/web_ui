@@ -1914,7 +1914,7 @@ function mdToHtml(md) {
       });
       const d = await r.json();
       if (d.ok) {
-        setStatus(st, 'ok', `✓ Salvat ca ${d.file}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
+        setStatus(st, 'ok', `✓ Salvat ca ${d.name}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
         document.getElementById('dm-content').value = '';
         document.getElementById('dm-title').value   = '';
       } else {
@@ -1967,7 +1967,7 @@ function mdToHtml(md) {
       const d = await r.json();
       if (d.ok) {
         const title = d.title ? ` „${d.title}"` : '';
-        setStatus(st, 'ok', `✓ Descărcat${title} → ${d.file}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
+        setStatus(st, 'ok', `✓ Descărcat${title} → ${d.name}${d.chunks != null ? ` — ${d.chunks} chunk-uri noi` : ''}`);
         document.getElementById('dm-url').value = '';
       } else {
         setStatus(st, 'err', '⚠ ' + (d.error || 'Eroare la fetch'));
