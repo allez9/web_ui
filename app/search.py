@@ -165,7 +165,7 @@ async def web_search(query: str, n: int = 4, original_question: str = "") -> dic
             snippet = ""
             if isinstance(html, str) and html:
                 text = html_to_text(html)
-                if len(text) >= 120:
+                # if len(text) >= 120:
                 #    snippet = text[:700]
             if not snippet:
                 snippet = h.get("snippet", "")
