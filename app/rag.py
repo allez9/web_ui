@@ -10,14 +10,41 @@ _DB   = None
 _LOCK = asyncio.Lock()
 
 
-def _get_db():
+def _get_db(force_fresh: bool = False):
+    """Returneaza singleton ChromaDB. Daca force_fresh=True sau folderul a fost
+    sters sub noi, reinitializeaza conexiunea."""
     global _DB
+    chroma_file = config.CHROMA_DIR / "chroma.sqlite3"
+
+    # Detectam situatia "cineva a sters chroma_db": singleton exista dar nu mai
+    # are fisier SQLite pe disk. Fortam reinitializare.
+    if _DB is not None and not chroma_file.exists():
+        _reset_db()
+
+    if force_fresh:
+        _reset_db()
+
     if _DB is None:
+        config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
         from langchain_chroma import Chroma
         from langchain_ollama import OllamaEmbeddings
         emb = OllamaEmbeddings(model=config.EMBED_MODEL, base_url=config.OLLAMA_URL)
         _DB = Chroma(persist_directory=str(config.CHROMA_DIR), embedding_function=emb)
     return _DB
+
+
+def _reset_db() -> None:
+    """Inchide si uita singleton-ul, ca sa fie recreat de la zero."""
+    global _DB
+    if _DB is not None:
+        try:
+            # Chroma 0.5+ are reset/persist; ignoram daca nu exista
+            if hasattr(_DB, "_client") and hasattr(_DB._client, "reset"):
+                try: _DB._client.reset()
+                except Exception: pass
+        except Exception:
+            pass
+    _DB = None
 
 
 async def query(question: str, k: int = 3) -> list[dict]:
@@ -58,6 +85,15 @@ def _reindex_sync() -> dict:
     meta_file = config.CHROMA_DIR / ".index_meta.json"
     try:
         known = json.loads(meta_file.read_text(encoding="utf-8")) if meta_file.exists() else {}
+    except Exception:
+        known = {}
+
+    # Inconsistenta: meta zice ca am indexat dar baza e goala
+    # (ex. dupa `rm -rf chroma_db`). Ignoram meta si reindexam tot.
+    try:
+        if known and db._collection.count() == 0:
+            log("  (meta zice ca sunt fisiere indexate, dar baza e goala — reindex total)")
+            known = {}
     except Exception:
         known = {}
 
