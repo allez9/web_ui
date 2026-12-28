@@ -161,6 +161,20 @@ def _inject(messages: list[dict], text: str) -> None:
     messages.insert(0, {"role": "system", "content": text})
 
 
+# ── Apelul de cautare in format JSON (Lumi) ─────────
+# Modelele antrenate cu kitul Lumi cer o cautare scriind exact:
+#     {"web_search": "vremea Avrig maine"}
+# Valoarea e un string JSON (poate contine \" sau \u0103), de aceea o citim cu json.loads.
+_TOOL_RE = re.compile(r'\{\s*"web_search"\s*:\s*"((?:[^"\\\n]|\\.){1,200})"\s*\}')
+
+
+def _tool_query(raw: str) -> str:
+    try:
+        return json.loads('"' + raw + '"').strip()
+    except Exception:
+        return raw.strip()
+
+
 # ── Fluxul principal ─────────────────────────────────
 async def run_chat(
     *, model: str, messages: list[dict], options: dict,
@@ -241,6 +255,8 @@ async def run_chat(
     buffer_text = []
     trigger_q   = ""
     trigger_fired = False
+    trigger_kind  = "brackets"   # "brackets" = [[...]], "tool" = {"web_search": "..."}
+    trigger_text  = ""           # textul exact al apelului (pentru formatul "tool")
 
     async for chunk in backend_llm.chat_stream(model, messages, options):
         if _is_stopped(gen_id):
@@ -267,6 +283,15 @@ async def run_chat(
                 if len(full) > 400:
                     full = full[-400:]
                     buffer_text[:] = [full]
+
+                # Format Lumi: {"web_search": "cuvinte cheie"}
+                mt = _TOOL_RE.search(full)
+                if mt:
+                    trigger_fired = True
+                    trigger_kind  = "tool"
+                    trigger_text  = mt.group(0)
+                    trigger_q     = _tool_query(mt.group(1))
+                    break
 
                 # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
                 # Cuvantul "cauta" e optional/strip-uit daca apare, pentru
@@ -330,7 +355,23 @@ async def run_chat(
             data = await search.web_search(target, n=search_n, original_question=question)
             results = data["results"]
             captured_query[0] = data["query"]
-            if results:
+            if trigger_kind == "tool":
+                # Exact ca la antrenarea lui Lumi: modelul isi vede propriul apel,
+                # apoi rezultatele vin ca mesaj user intre <tool_response>...</tool_response>.
+                # Alternanta user/assistant/user ramane corecta (cerinta Gemma).
+                sources, lines = [], []
+                for i, r in enumerate(results):
+                    lines.append(f"[{i+1}] {r.get('title','')} — {r.get('url','')}\n{r.get('snippet') or ''}")
+                    if r.get("url"):
+                        sources.append({"title": r.get("title",""), "url": r["url"],
+                                        "snippet": (r.get("snippet") or "")[:600]})
+                body = "\n".join(lines) if lines else "Niciun rezultat relevant găsit."
+                messages.append({"role": "assistant", "content": trigger_text})
+                messages.append({"role": "user", "content": "<tool_response>\n" + body + "\n</tool_response>"})
+                if sources:
+                    captured_sources.extend(sources)
+                    yield ndjson({"status": "sources", "list": sources})
+            elif results:
                 ctx = ""
                 sources = []
                 for i, r in enumerate(results):
