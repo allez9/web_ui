@@ -62,7 +62,6 @@ async def chat_stream(model: str, messages: list[dict], options: dict | None = N
         "messages":    messages,
         "stream":      True,
         "temperature": options.get("temperature", 0.7),
-        "max_tokens":  options.get("num_predict", 1024),
     }
     async with httpx.AsyncClient(timeout=None) as c:
         async with c.stream("POST", f"{_base_url()}/v1/chat/completions", json=payload) as r:
