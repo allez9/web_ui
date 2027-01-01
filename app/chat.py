@@ -162,10 +162,17 @@ def _inject(messages: list[dict], text: str) -> None:
 
 
 # ── Apelul de cautare in format JSON (Lumi) ─────────
-# Modelele antrenate cu kitul Lumi cer o cautare scriind exact:
-#     {"web_search": "vremea Avrig maine"}
-# Valoarea e un string JSON (poate contine \" sau \u0103), de aceea o citim cu json.loads.
+# Formate JSON pe care modelele le pot scrie cand vor sa caute pe web:
+# 1. Format Lumi scurt:   {"web_search": "vremea Avrig"}
+# 2. Format OpenAI-style: {"name": "web_search", "arguments": {"query": "vremea Avrig"}}
+#    Numele functiei poate fi web_search / web_browse / search / browse.
 _TOOL_RE = re.compile(r'\{\s*"web_search"\s*:\s*"((?:[^"\\\n]|\\.){1,200})"\s*\}')
+_TOOL_OPENAI_RE = re.compile(
+    r'\{\s*"name"\s*:\s*"(?:web_search|web_browse|search|browse)"\s*,\s*'
+    r'"arguments"\s*:\s*\{\s*"(?:query|q|search|text)"\s*:\s*'
+    r'"((?:[^"\\\n]|\\.){1,200})"\s*\}\s*\}',
+    re.DOTALL,
+)
 
 
 def _tool_query(raw: str) -> str:
@@ -291,6 +298,15 @@ async def run_chat(
                     trigger_kind  = "tool"
                     trigger_text  = mt.group(0)
                     trigger_q     = _tool_query(mt.group(1))
+                    break
+
+                # Format OpenAI: {"name": "web_search", "arguments": {"query": "..."}}
+                mo = _TOOL_OPENAI_RE.search(full)
+                if mo:
+                    trigger_fired = True
+                    trigger_kind  = "tool"
+                    trigger_text  = mo.group(0)
+                    trigger_q     = _tool_query(mo.group(1))
                     break
 
                 # Trigger-ul e pur si simplu [[cuvinte cheie]] (dublu bracket).
